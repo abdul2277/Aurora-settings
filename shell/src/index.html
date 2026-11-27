@@ -97,6 +97,17 @@
   .tile { background: var(--glass-surface-2, var(--bg, #0b1020)); border: 1px solid var(--glass-border, transparent); border-radius: 10px; padding: 8px; cursor: pointer; text-align: left; color: inherit; font: inherit; min-height: 62px; }
   .tile small { display: block; font-size: 10px; opacity: .6; text-transform: uppercase; letter-spacing: .05em; } .tile b { display: block; font-size: 18px; font-weight: 600; } .tile span { display: block; font-size: 11px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .notif { font-size: 12px; padding: 4px 0; border-bottom: 1px solid var(--glass-border, rgba(255,255,255,.08)); } .notif.unread b::before { content: '\25CF  '; color: var(--accent, #38e1d6); } .notif small { opacity: .6; margin-left: 6px; }
+  .tbitem .ic { display: none; font-weight: 700; } #taskbar.labels-never .tbitem .lb { display: none; } #taskbar.labels-never .tbitem .ic { display: inline; }
+  #taskbar.labels-hover .tbitem:not(:hover) .lb { display: none; } #taskbar.labels-hover .tbitem:not(:hover) .ic { display: inline; }
+  body.icons-small { --icon-scale: .85; } body.icons-large { --icon-scale: 1.2; } .dockitem, .tbitem { font-size: calc(13px * var(--icon-scale, 1)); padding: calc(6px * var(--icon-scale, 1)) calc(12px * var(--icon-scale, 1)); }
+  /* Start menu styles */
+  body.menu-win10 #tiles { grid-template-columns: repeat(3, 1fr); } body.menu-win10 .tile { min-height: 84px; border-radius: 4px; }
+  body.menu-win7 #apps { display: grid; grid-template-columns: 1fr 140px; grid-template-rows: auto auto auto 1fr auto; column-gap: 8px; }
+  body.menu-win7 #apps > * { grid-column: 1; } body.menu-win7 #w7side { display: flex !important; grid-column: 2; grid-row: 1 / span 5; }
+  #w7side { display: none; flex-direction: column; gap: 4px; background: var(--glass-surface-2, var(--bg)); border-radius: 10px; padding: 8px; } #w7side button { text-align: left; background: none; border: 0; color: inherit; padding: 6px; border-radius: 6px; cursor: pointer; font-size: 13px; } #w7side button:hover { background: var(--glass-surface, var(--panel)); }
+  body.menu-classic #tiles, body.menu-classic #suggest-row { display: none !important; } body.menu-classic li { padding: 4px 8px; font-size: 13px; } body.menu-classic #panel { border-radius: 4px; }
+  body.menu-win7 #tiles { display: none !important; }
+  .kv { width: 100%; box-sizing: border-box; min-height: 60px; }
   .hidden { display: none !important; }
 </style>
 <link rel="stylesheet" href="glass.css">
@@ -111,9 +122,10 @@
     <div id="suggest-row" aria-label="Suggested for now"></div>
     <ul id="list"></ul>
     <div id="power" aria-label="Power"></div>
+    <div id="w7side" aria-label="Places"><button data-place="documents">Documents</button><button data-place="downloads">Downloads</button><button data-place="desktop">Desktop</button><button data-tab="files">Files</button><button data-tab="widgets">Widgets</button><button data-tab="settings">Settings</button><button data-sys="taskmgr">Task Manager</button></div>
   </section>
   <section id="notes" class="hidden">
-    <textarea id="notes-text" placeholder="Quick notes. Saved automatically." maxlength="4000" spellcheck="true"></textarea>
+    <textarea id="notes-text" placeholder="Quick notes. Saved automatically." maxlength="100000" spellcheck="true"></textarea>
     <div class="row"><span id="notes-count"></span><button class="btn" id="notes-clear">Clear</button></div>
   </section>
   <section id="widgets" class="hidden">
@@ -202,7 +214,7 @@
     <h3>Bookmarks</h3>
     <label for="bookmarks" style="font-size:13px">One per line: name = address. They show up in the launcher.</label>
     <textarea id="bookmarks" class="small" spellcheck="false"></textarea>
-    <h3>Plugin gallery</h3>
+    <h3 id="plugins-h">Installed and available extensions</h3>
     <div id="plugins" class="card"></div>
     <h3>Layout</h3>
     <div class="row"><label for="opacity">Opacity</label><input type="range" id="opacity" min="0.2" max="1" step="0.05"></div>
@@ -224,6 +236,42 @@
     <div class="row"><input type="text" id="wx-city" placeholder="City" style="padding:6px"><select id="wx-unit"><option value="c">&deg;C</option><option value="f">&deg;F</option></select></div>
     <h3>Displays</h3>
     <div class="row"><label for="bars-on">Taskbar on every other display</label><input type="checkbox" id="bars-on"></div>
+    <h3>Layout</h3>
+    <div class="row"><label for="ly-menu">Start menu style</label><select id="ly-menu"><option value="win11">Windows 11</option><option value="win10">Windows 10 tiles</option><option value="win7">Windows 7</option><option value="classic">Classic</option></select></div>
+    <div class="row"><label for="ly-icons">Icon size</label><select id="ly-icons"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
+    <div class="row"><label for="ly-labels">Taskbar labels</label><select id="ly-labels"><option value="always">Always</option><option value="hover">On hover</option><option value="never">Never (icons only)</option></select></div>
+    <div class="row"><label for="ly-group">Taskbar grouping</label><select id="ly-group"><option value="always">One button per app</option><option value="never">One button per window</option></select></div>
+    <div class="row"><label for="ly-float">Floating, rounded taskbar on other displays</label><input type="checkbox" id="ly-float"></div>
+    <div class="row"><label for="ly-dock">Dock on the screen edge</label><input type="checkbox" id="ly-dock"></div>
+    <div class="row"><label for="ly-dockpos">Dock position</label><select id="ly-dockpos"><option value="bottom">Bottom</option><option value="top">Top</option><option value="left">Left</option><option value="right">Right</option></select></div>
+    <div class="row"><label for="ly-docks">Docks</label><select id="ly-docks"><option value="primary">Main display only</option><option value="all">One on every display</option></select></div>
+    <div class="row"><label for="ly-ind">Running indicators</label><input type="checkbox" id="ly-ind"></div>
+    <h3>Start-up</h3>
+    <div class="row"><label for="st-win">Start with Windows</label><input type="checkbox" id="st-win"></div>
+    <div id="st-note" style="font-size:11px;opacity:.6"></div>
+    <div class="row"><label for="st-menu">Open the start menu when Aurora starts</label><input type="checkbox" id="st-menu"></div>
+    <div class="row"><label for="st-launch">Keep the launcher on in game mode</label><input type="checkbox" id="st-launch"></div>
+    <div class="row"><label for="st-crash">Restart a window if it crashes</label><input type="checkbox" id="st-crash"></div>
+    <div style="font-size:13px">Turn parts on or off:</div>
+    <div class="chips" id="st-mods"></div>
+    <h3>Launcher extras</h3>
+    <label for="qlinks" style="font-size:13px">Quick links, one per line: keyword | Name | https://...{query}</label>
+    <textarea id="qlinks" class="small kv" spellcheck="false"></textarea>
+    <label for="aliases" style="font-size:13px">Aliases, one per line: np = app:notepad (also cmd:, script:, link:)</label>
+    <textarea id="aliases" class="small kv" spellcheck="false"></textarea>
+    <label for="cmdkeys" style="font-size:13px">Command hotkeys, one per line: Ctrl+Alt+1 = app:notepad</label>
+    <textarea id="cmdkeys" class="small kv" spellcheck="false"></textarea>
+    <div class="btns"><button class="btn" id="scripts-folder">Scripts folder</button><button class="btn" id="ext-docs">How to extend</button><button class="btn" id="lib-export">Export library...</button><button class="btn" id="lib-import">Import library...</button></div>
+    <h3>Extension store</h3>
+    <div class="row"><input type="text" id="store-q" placeholder="Search extensions" style="padding:6px"><select id="store-cat"><option value="all">All</option><option>Developer</option><option>Productivity</option><option>System</option><option>Web</option></select></div>
+    <h3>AI (optional)</h3>
+    <div class="row"><label for="ai-on">Turn on AI commands (ai, translate, fix, summarize)</label><input type="checkbox" id="ai-on"></div>
+    <div class="row"><label for="ai-prov">Service</label><select id="ai-prov"><option value="openai">OpenAI-compatible (your key)</option><option value="ollama">Local model (Ollama, no key)</option></select></div>
+    <div class="row"><input type="text" id="ai-url" placeholder="https://api.openai.com/v1" style="padding:6px"><input type="text" id="ai-model" placeholder="model" style="padding:6px;width:140px"></div>
+    <div class="row"><input type="password" id="ai-key" placeholder="Paste your API key (stored encrypted, never synced)" style="padding:6px;flex:1;background:var(--bg);color:inherit;border:0;border-radius:8px"><button class="btn" id="ai-save">Save key</button><button class="btn" id="ai-clear">Remove key</button></div>
+    <div id="ai-state" style="font-size:11px;opacity:.6"></div>
+    <h3>Sync</h3>
+    <div class="row"><span id="sync-state">Off</span><span><button class="btn" id="sync-choose">Choose folder...</button> <button class="btn" id="sync-pull">Get synced copy</button> <button class="btn" id="sync-off">Turn off</button></span></div>
     <h3>Accessibility</h3>
     <div class="row"><label for="a11y-text">Text size</label><select id="a11y-text"><option value="100">100%</option><option value="115">115%</option><option value="130">130%</option><option value="150">150%</option></select></div>
     <div class="row"><label for="a11y-motion">Reduce motion</label><input type="checkbox" id="a11y-motion"></div>
@@ -275,5 +323,7 @@
 <script src="menu-extra4.js"></script>
 <script src="batch8.js"></script>
 <script src="menu-extra5.js"></script>
+<script src="batch9.js"></script>
+<script src="menu-extra6.js"></script>
 </body>
 </html>

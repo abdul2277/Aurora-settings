@@ -61,6 +61,8 @@
   function parseQuery(raw) {
     const q = String(raw || '');
     if (q.startsWith('>')) return { mode: 'commands', text: q.slice(1).trim() };
+    const f = /^(find|script|link)\s+(.*)$/i.exec(q.trim());
+    if (f) return { mode: f[1].toLowerCase(), text: f[2].trim() };
     const m = /^(clip|win|emoji|snip)(?:\s+(.*))?$/i.exec(q.trim());
     if (m) return { mode: PREFIXES[m[1].toLowerCase()], text: (m[2] || '').trim() };
     const kw = /^([a-z0-9_-]{1,20})\s+(.+)$/i.exec(q.trim());
@@ -82,6 +84,13 @@
     const commands = () => T.searchCommands(src.commands || [], text, 20).map((c) => R('command', c.title, 'Command', { type: 'command', id: c.id }));
     const emoji = () => searchEmoji(text, 24).map((e) => R('emoji', e.emoji + '  ' + e.name, 'Emoji · Enter to copy', { type: 'copy', text: e.emoji }));
 
+    const scripts = () => (src.scripts || []).filter((s) => !text || (s.title + ' ' + s.name + ' ' + s.keyword).toLowerCase().includes(text.toLowerCase()))
+      .map((s) => R('script', s.title, 'Script \u00b7 ' + s.name, { type: 'script', name: s.name }));
+    const links = () => (src.quickLinks || []).filter((l) => !text || (l.name + ' ' + l.keyword).toLowerCase().includes(text.toLowerCase()))
+      .map((l) => R('link', l.name, l.keyword ? `Quick link \u00b7 type "${l.keyword} ..."` : 'Quick link', { type: 'link', name: l.name, query: '' }));
+    if (mode === 'find') return text.length < 2 ? [R('info', 'Type at least 2 letters to search your files', 'Find files', { type: 'none' })] : [R('find', `Search your files for "${text}"`, 'Searches your user folder', { type: 'find', query: text }), ...(src.found || []).map((f) => R('file', f.name, f.path, { type: 'open-path', path: f.path }))];
+    if (mode === 'script') return scripts();
+    if (mode === 'link') return links();
     if (mode === 'windows') return windows();
     if (mode === 'clipboard') return [...pinned(), ...clips().filter((r) => !(src.pins || []).includes(r.run.text))];
     if (mode === 'snippets') return snippets();
@@ -89,11 +98,17 @@
     if (mode === 'emoji') return emoji();
     if (!text) {
       const hist = (src.history || []).map((h) => R(h.type === 'command' ? 'recent' : 'recent', h.title, h.type === 'command' ? 'Recent command' : 'Recent app', h.type === 'command' ? { type: 'command', id: h.id } : { type: 'launch', id: h.id }));
-      return [...hist, ...commands().slice(0, 6), ...(src.apps || []).slice(0, 6).map((a) => R('app', a.name, 'Application', { type: 'launch', id: a.id }))];
+      const searches = (src.searchHistory || []).slice(0, 3).map((q) => R('search', q, 'Recent search \u00b7 Enter to search again', { type: 'fill', text: q }));
+      return [...hist, ...searches, ...commands().slice(0, 6), ...(src.apps || []).slice(0, 6).map((a) => R('app', a.name, 'Application', { type: 'launch', id: a.id }))];
     }
 
-    // Keyword actions first: extension commands ("mdn fetch") and web searches ("gh aurora").
+    // Aliases: a short word that runs one target ("np" -> Notepad).
+    const alias = src.aliases && src.aliases[text.toLowerCase()];
+    if (alias) out.push(R('alias', `${text} \u2192 ${alias.replace(/^[a-z]+:/, '')}`, 'Alias', { type: 'target', target: alias }));
+    // Keyword actions first: quick links, extension commands ("mdn fetch") and web searches ("gh aurora").
     if (keyword) {
+      for (const l of src.quickLinks || []) if (l.keyword === keyword) out.push(R('link', `${l.name}: ${rest}`, 'Quick link', { type: 'link', name: l.name, query: rest }));
+      for (const s of src.scripts || []) if (s.keyword === keyword) out.push(R('script', s.title, 'Script', { type: 'script', name: s.name }));
       for (const c of src.extensions || []) if (c.keyword === keyword) out.push(R('extension', c.title + ': ' + rest, c.source, { type: 'extension', id: c.id, query: rest }));
       const ws = src.webSearch && src.webSearch[keyword];
       if (ws) out.push(R('web', ws.title + ': ' + rest, 'Opens in your browser', { type: 'web', engine: keyword, query: rest }));
@@ -106,6 +121,8 @@
     out.push(...L.search(src.apps || [], text, 8).map((a) => R('app', a.name, 'Application', { type: 'launch', id: a.id })));
     out.push(...windows().slice(0, 4));
     out.push(...commands().slice(0, 4));
+    out.push(...scripts().slice(0, 3));
+    out.push(...links().filter((l) => !l.run.query).slice(0, 3));
     out.push(...(src.extensions || []).filter((c) => c.title.toLowerCase().includes(text.toLowerCase())).slice(0, 4)
       .map((c) => R('extension', c.title, c.source, { type: 'extension', id: c.id, query: '' })));
     out.push(...(src.settings ? src.settings(text) : []).map((s) => R('setting', s.name, 'Windows Settings', { type: 'launch', id: s.id })));

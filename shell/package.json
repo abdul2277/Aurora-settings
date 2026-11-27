@@ -1,6 +1,6 @@
 {
   "name": "aurora-shell",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "description": "Open-source start menu, dock, taskbar and tray for Windows (Electron). Clean-room, MIT.",
   "license": "MIT",
   "main": "electron/main.js",
@@ -35,7 +35,8 @@
       "LICENSE",
       "THIRD_PARTY_NOTICES.md",
       "RUN.md",
-      "package.json"
+      "package.json",
+      "docs/**/*"
     ],
     "win": {
       "icon": "build/icon.ico",

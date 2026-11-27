@@ -37,6 +37,7 @@ function setup(ctx) {
   // Alt+Space is the usual launcher key, but Windows uses it for the window menu in some apps;
   // try it first and fall back.
   function registerPaletteHotkey() {
+    if (!ctx.getSettings().startup.modules.launcher) return null;   // launcher module switched off
     for (const acc of ['Alt+Space', 'Control+Shift+Space', 'Alt+Shift+Space']) {
       if (ipc.registerKey(acc, togglePalette)) return acc;
     }
@@ -45,7 +46,7 @@ function setup(ctx) {
 
   // ---- Clipboard history: opt-in, memory only ----
   function syncClipboardWatch() {
-    const on = ctx.getSettings().clipboardHistory;
+    const on = ctx.getSettings().clipboardHistory && ctx.getSettings().startup.modules.clipboard;
     if (on && !clipTimer) { lastClip = clipboard.readText(); clipTimer = setInterval(() => {
       const t = clipboard.readText();
       if (t !== lastClip) { lastClip = t; clips = svc.pushClip(clips, t); }
@@ -161,7 +162,9 @@ function setup(ctx) {
   // ---- Taskbars on every non-primary display ----
   function syncBars() {
     if (!palette) return;                                           // shell stopped
-    const want = svc.barsFor(screen.getAllDisplays(), screen.getPrimaryDisplay().id, ctx.getSettings().barsOnAllDisplays);
+    const S9 = ctx.getSettings();
+    const want = svc.barsFor(screen.getAllDisplays(), screen.getPrimaryDisplay().id, S9.barsOnAllDisplays && S9.startup.modules.bars)
+      .map((b) => { const d = screen.getAllDisplays().find((x) => x.id === b.id); return { ...b, bounds: require('../src/batch9').barRect(d.workArea, b.bounds.height, S9.layout.floatingBar) }; });
     const ids = new Set(want.map((b) => b.id));
     for (const [id, w] of bars) if (!ids.has(id)) { w.destroy(); bars.delete(id); }
     for (const b of want) {
@@ -266,7 +269,7 @@ function setup(ctx) {
     showdesk: () => isWin && !SMOKE && ps(sys.desktopScript('showdesk')).catch(() => {})
   };
   function syncCorners() {
-    const s = ctx.getSettings(); const any = !s.gameMode && Object.values(s.hotCorners).some((a) => a !== 'none');
+    const s = ctx.getSettings(); const any = !s.gameMode && s.startup.modules.corners && Object.values(s.hotCorners).some((a) => a !== 'none');
     if (any && !cornerTimer) cornerTimer = setInterval(() => {
       const pt = screen.getCursorScreenPoint(); const d = screen.getDisplayNearestPoint(pt);
       const { next, fire } = X.cornerStep(cornerState, X.cornerAt(pt, d.bounds), Date.now());
@@ -417,7 +420,7 @@ function setup(ctx) {
   // Plugin gallery: install a sample JSON extension into the extensions folder.
   ipc.handle('plugins:list', () => {
     const dir = ctx.extensionsDir();
-    return ST.PLUGIN_SAMPLES.map((p) => ({ file: p.file, name: p.name, desc: p.desc, commands: p.doc.commands.length, installed: fs.existsSync(path.join(dir, p.file)) }));
+    return ST.PLUGIN_SAMPLES.map((p) => ({ file: p.file, name: p.name, desc: p.desc, category: p.category || 'Utilities', commands: p.doc.commands.length, installed: fs.existsSync(path.join(dir, p.file)) }));
   });
   ipc.handle('plugins:install', (_e, file) => {
     const p = ST.PLUGIN_SAMPLES.find((x) => x.file === file); if (!p) throw new Error('Unknown plugin');
@@ -655,7 +658,7 @@ function setup(ctx) {
   // Desktop groups: frameless windows on the desktop that show a folder's contents.
   const groupWins = new Map();
   function syncGroups() {
-    const groups = ctx.getSettings().groups; const ids = new Set(groups.map((g) => g.id));
+    const groups = ctx.getSettings().startup.modules.groups ? ctx.getSettings().groups : []; const ids = new Set(groups.map((g) => g.id));
     for (const [id, w] of groupWins) if (!ids.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); groupWins.delete(id); }
     if (!palette) return;                                   // shell stopped
     for (const g of groups) {
@@ -685,7 +688,242 @@ function setup(ctx) {
   });
   ipc.handle('group:remove', (_e, id) => { const s = ctx.getSettings(); ctx.applySettings({ ...s, groups: s.groups.filter((g) => g.id !== id) }); return true; });
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); }
+  // ---------- Batch 9 ----------
+  const B9 = require('../src/batch9');
+  const crypto = require('crypto');
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const hidePalette = () => { if (palette && !palette.isDestroyed() && !SMOKE) palette.hide(); };
+
+  // Window commands from the launcher: the launcher hides first so the window you were using is in front again.
+  ipc.handle('win:command', async (_e, id) => {
+    const cmd = String(id).replace(/^win:/, '');
+    hidePalette(); await wait(250);
+    if (SMOKE || !isWin) return true;
+    if (cmd === 'minimize-all') { await ps(sys.desktopScript('showdesk')); return true; }
+    if (cmd === 'next-display') {
+      const all = screen.getAllDisplays(); const cur = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+      const next = all[(all.findIndex((d) => d.id === cur.id) + 1) % all.length];
+      const px = screen.dipToScreenRect(null, next.workArea);
+      await ps(require('../src/snap-native').snapScript({ x: Math.round(px.x), y: Math.round(px.y), width: Math.round(px.width), height: Math.round(px.height) }));
+      return true;
+    }
+    if (!require('../src/snap').isZone(cmd)) throw new Error('Unknown window command');
+    ctx.snapForeground(cmd); return true;
+  });
+
+  // System commands.
+  const FOLDERS = { downloads: 'downloads', documents: 'documents', desktop: 'desktop', pictures: 'pictures' };
+  ipc.handle('sys:command', async (_e, id) => {
+    const cmd = String(id).replace(/^sys:/, '');
+    if (cmd === 'recycle') {
+      const ok = await ctx.confirm({ title: 'Empty Recycle Bin', message: 'Empty the Recycle Bin?', detail: 'Everything in it is deleted for good. This cannot be undone.', button: 'Empty' });
+      if (!ok || SMOKE) return false;
+      await ps('Clear-RecycleBin -Force -ErrorAction SilentlyContinue'); return true;
+    }
+    if (Object.prototype.hasOwnProperty.call(FOLDERS, cmd)) { if (!SMOKE) await shell.openPath(app.getPath(FOLDERS[cmd])); return true; }
+    const WINDIR = process.env.WINDIR || 'C:\\Windows';
+    const exe = { taskmgr: path.join(WINDIR, 'System32', 'Taskmgr.exe'), explorer: path.join(WINDIR, 'explorer.exe') }[cmd];
+    if (exe) { if (!SMOKE) require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore' }).unref(); return true; }
+    if (cmd === 'settings') { if (!SMOKE) await shell.openExternal('ms-settings:'); return true; }
+    throw new Error('Unknown system command');
+  });
+
+  // Find files under your user folder (names only, bounded).
+  ipc.handle('find:files', (_e, q) => {
+    const query = String(q || '').trim(); if (query.length < 2 || query.length > 100) return [];
+    const home = F8.checkPath(process.env.USERPROFILE || ''); if (!home) return [];
+    return F8.searchTree(home, query, fs, { maxDepth: 4, max: 30, maxDirs: 4000 });
+  });
+  ipc.handle('find:open', async (_e, p) => {
+    const n = F8.checkPath(p); const home = F8.checkPath(process.env.USERPROFILE || '');
+    if (!n || !home || !F8.isInside(n, home)) throw new Error('Not in your user folder');
+    hidePalette(); if (!SMOKE) { const err = await shell.openPath(n); if (err) throw new Error(err); } return true;
+  });
+
+  // Quick links (https, with an optional {query}).
+  ipc.handle('links:open', async (_e, name, q) => {
+    const l = ctx.getSettings().quickLinks.find((x) => x.name === name); if (!l) throw new Error('Unknown quick link');
+    const url = B9.fillQuery(l.url, typeof q === 'string' ? q.slice(0, 300) : '');
+    if (!/^https:\/\//.test(url)) throw new Error('Only https links');
+    hidePalette(); if (!SMOKE) await shell.openExternal(url); return true;
+  });
+
+  // Script commands: your own .ps1 / .cmd / .bat files in the scripts folder. Each file asks once before its
+  // first run, and again whenever it changes. Output mode returns what the script printed.
+  const scriptsDir = () => path.join(ctx.dataDir(), 'scripts');
+  function listScripts() {
+    let names = []; try { names = fs.readdirSync(scriptsDir()).filter(B9.safeScriptName).slice(0, 100); } catch (_) { /* none yet */ }
+    return names.map((n) => { let head = ''; try { head = fs.readFileSync(path.join(scriptsDir(), n), 'utf8').slice(0, 4000); } catch (_) { /* unreadable */ } return { name: n, ...B9.parseScriptHeader(head, n) }; });
+  }
+  ipc.handle('scripts:list', () => listScripts());
+  ipc.handle('scripts:folder', () => { fs.mkdirSync(scriptsDir(), { recursive: true }); return shell.openPath(scriptsDir()); });
+  ipc.handle('ext:docs', () => shell.openPath(path.join(__dirname, '..', 'docs', 'EXTENSIONS.md')));
+  async function runScript(name) {
+    if (!B9.safeScriptName(name)) throw new Error('Unknown script');
+    const file = path.join(scriptsDir(), name);
+    if (!fs.existsSync(file)) throw new Error('Script not found');
+    const body = fs.readFileSync(file); const hash = crypto.createHash('sha256').update(body).digest('hex');
+    const meta = B9.parseScriptHeader(body.toString('utf8').slice(0, 4000), name);
+    const s = ctx.getSettings();
+    if (s.trustedScripts[name] !== hash) {
+      const ok = await ctx.confirm({ title: 'Run script', message: `Run "${meta.title}"?`, detail: `${file}\n\nThis runs your own script with your permissions. Aurora asks again if the file changes.`, button: 'Run' });
+      if (!ok) return null;
+      ctx.applySettings({ ...ctx.getSettings(), trustedScripts: { ...ctx.getSettings().trustedScripts, [name]: hash } });
+    }
+    hidePalette();
+    if (SMOKE) return { ok: true, output: '' };
+    const [exe, args] = /\.ps1$/i.test(name)
+      ? ['powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'RemoteSigned', '-File', file]]
+      : [path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'cmd.exe'), ['/d', '/c', file]];
+    const out = await new Promise((resolve) => require('child_process').execFile(exe, args, { timeout: 60000, windowsHide: true, cwd: scriptsDir() }, (e, so, se) => resolve({ ok: !e, output: String(so || '') + (e ? String(se || e.message) : '') })));
+    out.output = out.output.slice(0, 4000);
+    if (meta.mode === 'silent' && Notification.isSupported()) new Notification({ title: meta.title, body: out.ok ? 'Done' : 'Failed: ' + out.output.slice(0, 150) }).show();
+    return { ...out, mode: meta.mode, title: meta.title };
+  }
+  ipc.handle('scripts:run', (_e, name) => runScript(String(name)));
+
+  // Per-command global hotkeys and aliases share one way to run a target: app:, cmd:, script:, link:.
+  async function runTarget(target) {
+    const [kind, ...restParts] = String(target).split(':'); const rest = restParts.join(':');
+    if (kind === 'app') return ctx.launch(rest);
+    if (kind === 'script') return runScript(rest);
+    if (kind === 'link') { const l = ctx.getSettings().quickLinks.find((x) => x.keyword === rest || x.name === rest); if (!l) throw new Error('Unknown quick link'); if (!SMOKE) await shell.openExternal(B9.fillQuery(l.url, '')); return true; }
+    if (kind === 'cmd') { if (palette && !palette.isDestroyed()) palette.webContents.send('run-command', rest); return true; }
+    throw new Error('Unknown target');
+  }
+  ipc.handle('target:run', (_e, t) => runTarget(String(t)));
+  function registerCommandHotkeys() {
+    const registered = []; const failed = [];
+    for (const [acc, target] of Object.entries(ctx.getSettings().commandHotkeys)) (ipc.registerKey(acc, () => runTarget(target).catch(() => {})) ? registered : failed).push(acc);
+    return { registered, failed };
+  }
+
+  // Search history.
+  ipc.handle('search:remember', (_e, q) => { const s = ctx.getSettings(); const next = B9.pushSearch(s.searchHistory, q); if (JSON.stringify(next) !== JSON.stringify(s.searchHistory)) ctx.applySettings({ ...s, searchHistory: next }); return true; });
+
+  // Dock windows on a screen edge (one on the main display, or one per display).
+  const docks = new Map();
+  function syncDocks() {
+    const s = ctx.getSettings(); const want = s.layout.dockWindow && s.startup.modules.dock && palette;
+    const displays = want ? (s.layout.docks === 'all' ? screen.getAllDisplays() : [screen.getPrimaryDisplay()]) : [];
+    const ids = new Set(displays.map((d) => d.id));
+    for (const [id, w] of docks) if (!ids.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); docks.delete(id); }
+    for (const d of displays) {
+      const b = B9.dockBounds(d.workArea, s.layout.dockPosition, Math.max(1, s.pins.length), s.layout.iconSize);
+      let w = docks.get(d.id);
+      if (!w) {
+        w = ipc.own(new BrowserWindow({ ...b, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true, resizable: false, show: false, webPreferences: webPrefs }));
+        w.loadFile(path.join(__dirname, '..', 'src', 'dock.html'));
+        w.once('ready-to-show', () => w.showInactive());
+        docks.set(d.id, w);
+      } else w.setBounds(b);
+    }
+    if (displays.length) syncGlass();
+  }
+  screen.on('display-added', () => syncDocks()); screen.on('display-removed', () => syncDocks());
+
+  // Start with Windows (per user). Inside Aurora Settings, its own start-up option is used instead.
+  function syncLoginItem() {
+    if (SMOKE || ctx.embedded() || process.platform !== 'win32') return;
+    const want = ctx.getSettings().startup.withWindows;
+    const item = B9.loginItem({ packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), portableExe: process.env.PORTABLE_EXECUTABLE_FILE });
+    try {
+      const cur = app.getLoginItemSettings({ path: item.path, args: item.args });
+      if (cur.openAtLogin !== want) app.setLoginItemSettings({ openAtLogin: want, path: item.path, args: item.args, name: 'Aurora Shell' });
+    } catch (_) { /* not available */ }
+  }
+  ipc.handle('startup:status', () => {
+    if (ctx.embedded()) return { embedded: true };
+    try { const item = B9.loginItem({ packaged: app.isPackaged, execPath: process.execPath, appPath: app.getAppPath(), portableExe: process.env.PORTABLE_EXECUTABLE_FILE }); return { embedded: false, openAtLogin: app.getLoginItemSettings({ path: item.path, args: item.args }).openAtLogin, path: item.path }; }
+    catch (_) { return { embedded: false, openAtLogin: false }; }
+  });
+
+  // Restart a crashed shell window (at most 3 times in 5 minutes).
+  let crashTimes = [];
+  app.on('render-process-gone', (_e, wc, details) => {
+    if (!ctx.getSettings().startup.restartOnCrash || details.reason === 'clean-exit') return;
+    const w = BrowserWindow.fromWebContents(wc); if (!w || !ipc.ownedWindows().includes(w)) return;
+    const r = B9.allowRestart(crashTimes, Date.now()); crashTimes = r.history;
+    if (r.ok) setTimeout(() => { if (!w.isDestroyed()) w.reload(); }, 500);
+  });
+  ipc.handle('store:list', () => ST.PLUGIN_SAMPLES.map((p) => ({ file: p.file, name: p.name, desc: p.desc, category: p.category || 'Utilities' })));
+
+  // ---------- Pro-style extras ----------
+  const PRO = require('../src/pro');
+  const { safeStorage } = require('electron');
+  // The API key is kept apart from settings, encrypted with Windows' per-user protection (DPAPI).
+  const keyFile = () => path.join(ctx.dataDir(), 'ai-key.bin');
+  function readKey() {
+    try { const b = fs.readFileSync(keyFile()); return safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(b) : ''; } catch (_) { return ''; }
+  }
+  ipc.handle('ai:status', () => ({ ...ctx.getSettings().ai, hasKey: !!readKey(), canEncrypt: safeStorage.isEncryptionAvailable() }));
+  ipc.handle('ai:set-key', (_e, key) => {
+    const k = typeof key === 'string' ? key.trim() : '';
+    if (!k) { try { fs.unlinkSync(keyFile()); } catch (_) { /* none */ } return false; }
+    if (k.length > 400 || /\s/.test(k)) throw new Error('That does not look like an API key');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows cannot encrypt the key on this account, so it was not saved');
+    fs.mkdirSync(ctx.dataDir(), { recursive: true }); fs.writeFileSync(keyFile(), safeStorage.encryptString(k)); return true;
+  });
+  ipc.handle('ai:ask', async (_e, prompt, mode) => {
+    const cfg = ctx.getSettings().ai;
+    if (!cfg.enabled) throw new Error('AI is off. Turn it on in Settings > AI');
+    const req = PRO.buildAiRequest(cfg, prompt, String(mode || 'ask'));
+    const headers = { 'Content-Type': 'application/json' };
+    if (req.needsKey) { const k = readKey(); if (!k) throw new Error('Add your API key in Settings > AI'); headers.Authorization = 'Bearer ' + k; }
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 60000);
+    try {
+      const r = await net.fetch(req.url, { method: 'POST', headers, body: JSON.stringify(req.body), signal: ac.signal });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error((json.error && (json.error.message || json.error)) || 'The AI service said ' + r.status);
+      return PRO.parseAiResponse(json, cfg.provider);
+    } finally { clearTimeout(t); }
+  });
+
+  // Sync through a folder you pick (for example inside OneDrive). Pushes after changes; pulls when you ask.
+  let syncTimer = null; let lastPushed = '';
+  function pushSync(force) {
+    const s = ctx.getSettings(); if (!s.sync.enabled || !s.sync.folder) return false;
+    const body = PRO.syncPayload(s);
+    const key = body.replace(/"at":\d+,/, '');
+    if (!force && key === lastPushed) return false;
+    fs.mkdirSync(s.sync.folder, { recursive: true });
+    const f = path.join(s.sync.folder, PRO.SYNC_FILE); fs.writeFileSync(f + '.tmp', body); fs.renameSync(f + '.tmp', f);
+    lastPushed = key; return true;
+  }
+  function schedulePush() { clearTimeout(syncTimer); syncTimer = setTimeout(() => { try { pushSync(false); } catch (_) { /* folder offline */ } }, 4000); }
+  ipc.handle('sync:choose', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Pick a sync folder (for example in OneDrive)', properties: ['openDirectory', 'createDirectory'] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = F8.checkPath(r.filePaths[0]); if (!p) throw new Error('Pick a folder on this PC');
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, sync: { ...s.sync, enabled: true, folder: p } }); pushSync(true); return p;
+  });
+  ipc.handle('sync:push', () => pushSync(true));
+  ipc.handle('sync:pull', async () => {
+    const s = ctx.getSettings(); if (!s.sync.folder) throw new Error('Pick a sync folder first');
+    const f = path.join(s.sync.folder, PRO.SYNC_FILE); if (!fs.existsSync(f)) throw new Error('No sync file in that folder yet');
+    if (fs.statSync(f).size > 2 * 1024 * 1024) throw new Error('Sync file is too large');
+    const d = PRO.parseSync(fs.readFileSync(f, 'utf8'));
+    const ok = await ctx.confirm({ title: 'Sync', message: 'Replace these settings with the synced copy?', detail: `Saved ${new Date(d.at).toLocaleString()} in ${s.sync.folder}`, button: 'Use synced settings' });
+    if (!ok) return null;
+    ctx.applySettings({ ...ctx.getSettings(), ...d.settings }); return d.at;
+  });
+  ipc.handle('sync:off', () => { const s = ctx.getSettings(); ctx.applySettings({ ...s, sync: { ...s.sync, enabled: false } }); return true; });
+
+  // Library: snippets, quick links, aliases, command hotkeys and bookmarks in one file.
+  ipc.handle('library:export', async () => {
+    const r = await ctx.withDialog(() => dialog.showSaveDialog({ title: 'Export command library', defaultPath: 'aurora-library.json', filters: [{ name: 'Aurora library', extensions: ['json'] }] }));
+    if (r.canceled || !r.filePath) return false;
+    fs.writeFileSync(r.filePath, PRO.exportLibrary(ctx.getSettings())); return true;
+  });
+  ipc.handle('library:import', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Import command library', properties: ['openFile'], filters: [{ name: 'Aurora library', extensions: ['json'] }] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    if (fs.statSync(r.filePaths[0]).size > 512 * 1024) throw new Error('Library file is too large');
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, ...PRO.importLibrary(fs.readFileSync(r.filePaths[0], 'utf8'), s) });
+    return true;
+  });
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); syncDocks(); syncLoginItem(); schedulePush(); }
   function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
@@ -693,6 +931,9 @@ function setup(ctx) {
     if (rulesTimer) { clearInterval(rulesTimer); rulesTimer = null; }
     for (const w of groupWins.values()) if (!w.isDestroyed()) w.destroy();
     groupWins.clear();
+    for (const w of docks.values()) if (!w.isDestroyed()) w.destroy();
+    docks.clear();
+    clearTimeout(syncTimer);
     if (shelfWin && !shelfWin.isDestroyed()) shelfWin.destroy();
     shelfWin = null;
     for (const w of [ruler, switcher]) if (w && !w.isDestroyed()) w.destroy();
@@ -706,6 +947,6 @@ function setup(ctx) {
     if (palette && !palette.isDestroyed()) palette.destroy();
     palette = null;
   }
-  return { start, stop, showShelf, syncGroups, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
+  return { start, stop, showShelf, syncGroups, syncDocks, registerCommandHotkeys, runTarget, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
 }
 module.exports = { setup };

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Aurora Dock</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 12px system-ui, sans-serif; color: var(--text, #e8f1ff); overflow: hidden; }
+  #box { height: 100%; box-sizing: border-box; border-radius: 16px; padding: 8px; display: flex; gap: 8px; align-items: center; justify-content: center; background: var(--panel, #121a33); }
+  body.vertical #box { flex-direction: column; }
+  .app { position: relative; width: var(--icon, 40px); height: var(--icon, 40px); border-radius: 12px; background: var(--bg, #0b1020); color: inherit; border: 0; cursor: pointer; font-weight: 600; font-size: calc(var(--icon, 40px) * .42); flex-shrink: 0; transition: transform .12s ease; }
+  .app:hover, .app:focus-visible { transform: scale(1.12); outline: none; }
+  .app.running::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--accent, #38e1d6); }
+  body.vertical .app.running::after { left: auto; right: -7px; bottom: 50%; margin: 0 0 -2.5px; }
+  body.no-indicators .app.running::after { display: none; }
+  .empty { opacity: .6; padding: 0 8px; white-space: nowrap; }
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body>
+<div id="box" role="toolbar" aria-label="Dock"></div>
+<script src="batch9.js"></script>
+<script src="dock-window.js"></script>
+<script src="glass.js"></script>
+<script src="glass-apply.js"></script>
+</body>
+</html>

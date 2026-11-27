@@ -97,7 +97,7 @@
 
   // ---------- Quick capture ----------
   const captureLine = (text, now = new Date()) => `[${dayKey(now)} ${pad(now.getHours())}:${pad(now.getMinutes())}] ${String(text).trim().replace(/\s*\n\s*/g, ' ')}`;
-  function appendCapture(notes, text, max = 4000, now = new Date()) {
+  function appendCapture(notes, text, max = 100000, now = new Date()) {
     if (!String(text || '').trim()) return notes;
     const next = (notes ? notes.replace(/\s+$/, '') + '\n' : '') + captureLine(text, now);
     return next.length > max ? next.slice(next.length - max) : next;

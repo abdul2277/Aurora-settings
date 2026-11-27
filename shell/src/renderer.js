@@ -30,7 +30,7 @@ function applyTheme() {
   $('dk-hide').checked = state.dock.autoHide; $('dk-mag').checked = state.dock.magnify;
   $('dock').classList.toggle('autohide', state.dock.autoHide);
   if (document.activeElement !== $('notes-text')) $('notes-text').value = state.notes;
-  $('notes-count').textContent = `${state.notes.length} / 4000`;
+  $('notes-count').textContent = `${state.notes.length} / 100000`;
 }
 async function persist() { state = await window.shell.setSettings(state); refreshAll(); }
 function refreshAll() { applyTheme(); drawViews(); filter(); drawDock(); drawHotkeys(); tick(); }
@@ -174,7 +174,7 @@ window.shell.onMenuShown(() => { $('q').focus(); $('q').select(); loadFiles(); }
 // Quick notes: saved half a second after typing stops.
 let notesTimer = null;
 $('notes-text').addEventListener('input', () => {
-  $('notes-count').textContent = `${$('notes-text').value.length} / 4000`;
+  $('notes-count').textContent = `${$('notes-text').value.length} / 100000`;
   clearTimeout(notesTimer);
   notesTimer = setTimeout(() => { state = { ...state, notes: $('notes-text').value }; persist(); }, 500);
 });
@@ -234,11 +234,11 @@ $('hk-btn').onclick = () => {
 // ---- Taskbar strip and clock ----
 const tbActive = {};
 function drawTaskbar(wins) {
-  const groups = new Map();
-  for (const w of wins) { if (!groups.has(w.app)) groups.set(w.app, []); groups.get(w.app).push(w); }
-  $('taskbar').className = state.alignment === 'left' ? 'left' : 'center';
-  $('taskbar').replaceChildren(...[...groups].map(([app, ws]) => {
-    const d = el('div', 'tbitem', app); d.title = ws.map((w) => w.title).join('\n');
+  const L = state.layout || {};
+  const entries = window.AuroraB9 ? window.AuroraB9.taskbarEntries(wins, L.grouping) : [];
+  $('taskbar').className = (state.alignment === 'left' ? 'left' : 'center') + ' labels-' + (L.labels || 'always');
+  $('taskbar').replaceChildren(...entries.map(({ app, label, windows: ws }) => {
+    const d = el('div', 'tbitem'); d.append(el('span', 'ic', (app || '?')[0].toUpperCase()), el('span', 'lb', label)); d.title = ws.map((w) => w.title).join('\n');
     if (ws.length > 1) d.append(el('span', 'n', String(ws.length)));
     const badge = D.badgeForGroup(ws);
     if (badge) { d.append(el('span', 'badge', String(badge))); d.title = `${badge} unread\n` + d.title; }

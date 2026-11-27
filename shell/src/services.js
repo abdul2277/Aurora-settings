@@ -3,7 +3,7 @@
 // and per-monitor taskbar bars. Pure functions; Electron and network calls stay in main.js.
 
 // ---- Clipboard history (opt-in, kept in memory only, never written to disk) ----
-const CLIP_MAX = 25; const CLIP_MAX_CHARS = 10000;
+const CLIP_MAX = 1000; const CLIP_MAX_CHARS = 10000;   // memory only; cleared when history is turned off
 function pushClip(list, text) {
   if (typeof text !== 'string' || !text.trim() || text.length > CLIP_MAX_CHARS) return list;
   return [text, ...list.filter((t) => t !== text)].slice(0, CLIP_MAX);

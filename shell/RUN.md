@@ -31,6 +31,14 @@ Optional checks: `npm test` (unit tests) and `npm run smoke` (opens the real app
 
 If another app already uses a key, Aurora skips it and shows it in red under Settings > Snap hotkeys, where you can pick another. In the launcher, type `>` for commands, `clip` for clipboard, `win` for windows, `emoji` for emoji.
 
+## Launcher extras
+
+Type `find` for files, `script` for your scripts, `>` for commands (window snapping, system, power). Quick links, aliases, per-command hotkeys, the extension store, optional AI (your own key or a local Ollama model) and folder sync are in Settings. See `docs/EXTENSIONS.md`.
+
+## Start-up
+
+Settings > Start-up: start with Windows, open the menu on start, keep the launcher on in game mode, restart after a crash, and switch parts on or off.
+
 ## Where settings live
 
 - Standalone: `%APPDATA%\Aurora Shell\settings.json` (plus `extensions\` for launcher plugins).

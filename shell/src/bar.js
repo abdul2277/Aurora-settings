@@ -19,6 +19,6 @@ function tick() {
 }
 const refresh = () => window.shell.listWindows().then(draw).catch(() => {});
 window.shell.onThemeChanged(applyTheme);
-window.shell.onSettingsChanged((s) => { state = s; tick(); });
-Promise.all([window.shell.getSettings(), window.shell.getPresets()]).then(([s, p]) => { state = s; applyTheme({ ...p[s.theme], ...s.custom }); tick(); }).catch(() => {});
+window.shell.onSettingsChanged((s) => { state = s; document.body.classList.toggle('floating', !!(s.layout && s.layout.floatingBar)); tick(); });
+Promise.all([window.shell.getSettings(), window.shell.getPresets()]).then(([s, p]) => { state = s; document.body.classList.toggle('floating', !!(s.layout && s.layout.floatingBar)); applyTheme({ ...p[s.theme], ...s.custom }); tick(); }).catch(() => {});
 refresh(); setInterval(refresh, 4000); setInterval(tick, 5000);

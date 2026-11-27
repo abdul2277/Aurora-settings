@@ -11,11 +11,13 @@
   #items { flex: 1; display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
   .tbitem { flex-shrink: 0; padding: 6px 10px; border-radius: 8px; background: var(--bg, #0b1020); cursor: pointer; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #clock { font-variant-numeric: tabular-nums; padding: 0 8px; }
+  body.floating #bar { border-radius: 14px; border: 1px solid var(--glass-border, rgba(255,255,255,.15)); }
 </style>
 <link rel="stylesheet" href="glass.css">
 </head>
 <body>
 <div id="bar"><button id="start" title="Start menu">Aurora</button><div id="items"></div><span id="clock"></span></div>
+<script src="batch9.js"></script>
 <script src="clock.js"></script>
 <script src="bar.js"></script>
 <script src="glass.js"></script>

@@ -12,6 +12,9 @@ const LF = require('./life');
 const B7 = require('./batch7');
 const { isZone } = require('./snap');
 const B8 = require('./batch8');
+const B9 = require('./batch9');
+const { normalizeAccelerator } = require('./snap-native');
+const PRO = require('./pro');
 
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DEFAULTS = {
@@ -22,9 +25,12 @@ const DEFAULTS = {
   hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: [],
   glass: { ...GL.DEFAULT }, fx: { animations: true, animatedAccent: false, sounds: false }, todos: [], habits: [], usage: {},
   pinnedClips: [], windowRules: [], bookmarks: [], customThemes: [],
-  groups: [], a11y: { ...B8.A11Y_DEFAULT }, organizerLog: []
+  groups: [], a11y: { ...B8.A11Y_DEFAULT }, organizerLog: [],
+  layout: { ...B9.LAYOUT_DEFAULT }, startup: JSON.parse(JSON.stringify(B9.STARTUP_DEFAULT)),
+  quickLinks: [], aliases: {}, commandHotkeys: {}, searchHistory: [], trustedScripts: {},
+  ai: { ...PRO.AI_DEFAULT }, sync: { enabled: false, folder: '', lastPush: 0 }
 };
-const MAX_NOTES = 4000;
+const MAX_NOTES = 100000;
 const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
 const bool = (v, d) => (typeof v === 'boolean' ? v : d);
 
@@ -77,6 +83,15 @@ function sanitize(raw) {
     customThemes: B7.sanitizeThemes(r.customThemes),
     groups: B8.sanitizeGroups(r.groups),
     a11y: B8.sanitizeA11y(r.a11y),
+    layout: B9.sanitizeLayout(r.layout),
+    startup: B9.sanitizeStartup(r.startup),
+    quickLinks: B9.sanitizeQuickLinks(r.quickLinks),
+    aliases: B9.sanitizeAliases(r.aliases),
+    commandHotkeys: B9.sanitizeCommandHotkeys(r.commandHotkeys, normalizeAccelerator),
+    searchHistory: B9.sanitizeSearchHistory(r.searchHistory),
+    trustedScripts: B9.sanitizeTrusted(r.trustedScripts),
+    ai: PRO.sanitizeAi(r.ai),
+    sync: PRO.sanitizeSync(r.sync, checkPath),
     organizerLog: Array.isArray(r.organizerLog) ? r.organizerLog.filter((m) => m && B8.isLocalPath(m.from) && B8.isLocalPath(m.to)).slice(0, 2000).map((m) => ({ from: m.from, to: m.to })) : []
   };
 }

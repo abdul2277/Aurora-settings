@@ -94,9 +94,10 @@ async function importThemeFile() {
 }
 
 function applySettings(next) {
-  const before = JSON.stringify(current && current.hotkeys);
+  const keysOf = (s) => JSON.stringify(s && [s.hotkeys, s.commandHotkeys, s.startup && s.startup.modules, s.startup && s.startup.launcherAlways]);
+  const before = keysOf(current);
   current = settings.save(file(), next);
-  if (JSON.stringify(current.hotkeys) !== before) registerHotkeys();
+  if (keysOf(current) !== before) registerHotkeys();
   if (features) features.onSettingsChanged();
   if (hotkeyGame !== current.gameMode) { hotkeyGame = current.gameMode; registerHotkeys(); }
   send('settings-changed', current);
@@ -142,7 +143,7 @@ ipc.handle('apps:list', () => {
 let recentFiles = new Map();                                // id -> { name, path }, main process only
 const refreshFiles = () => { recentFiles = new Map(filesIndex.scanRecent(filesIndex.recentDir()).map((f) => [f.id, f])); };
 ipc.handle('files:list', () => { refreshFiles(); return [...recentFiles.values()].map(({ id, name }) => ({ id, name, kind: 'file' })); });
-ipc.handle('launch', async (_e, id) => {
+async function launchById(id) {
   id = String(id);
   if (id.startsWith('settings-')) {                         // Windows Settings page from the allowlist
     const uri = settingsLinks.uriFor(id); if (!uri) throw new Error('Unknown setting');
@@ -163,7 +164,8 @@ ipc.handle('launch', async (_e, id) => {
   applySettings({ ...current, recent: pushRecent(current.recent, id), usage: require('../src/life').recordUsage(current.usage, id, new Date().getHours()) });
   win.hide();
   return true;
-});
+}
+ipc.handle('launch', (_e, id) => launchById(id));
 const ps = (script) => new Promise((resolve, reject) => execFile('powershell.exe',
   ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 8000, windowsHide: true }, (e, out) => (e ? reject(e) : resolve(out))));
 ipc.handle('windows:list', async () => {
@@ -220,10 +222,14 @@ function registerHotkeys() {
   const registered = []; const failed = [];
   const reg = (acc, fn) => { (ipc.registerKey(acc, fn) ? registered : failed).push(acc); };
   reg('Control+Alt+Space', toggleStartMenu);
-  if (current.gameMode) { hotkeyStatus = { registered, failed, gameMode: true }; return; }   // game mode: only the start menu key
+  if (current.gameMode) {                                  // game mode: only the start menu key (and the launcher if it stays on)
+    if (features && current.startup.launcherAlways && current.startup.modules.launcher) { paletteKey = features.registerPaletteHotkey(); (paletteKey ? registered : failed).push(paletteKey || 'launcher hotkey'); }
+    hotkeyStatus = { registered, failed, gameMode: true }; return;
+  }
   if (features) { paletteKey = features.registerPaletteHotkey(); (paletteKey ? registered : failed).push(paletteKey || 'launcher hotkey'); }
   if (features) { const ck = features.registerCaptureKey(); (ck ? registered : failed).push(ck || 'quick note hotkey'); }
   if (features) { const sk = features.registerSwitcherKey(); (sk ? registered : failed).push(sk || 'app switcher hotkey'); }
+  if (features) { const r = features.registerCommandHotkeys(); registered.push(...r.registered); failed.push(...r.failed); }
   if (process.platform === 'win32') {
     for (const [acc, zone] of Object.entries(native.effectiveHotkeys(current.hotkeys))) reg(acc, () => snapForeground(zone));
   }
@@ -348,6 +354,28 @@ function runSmoke() {
         applySettings({ ...current, groups: [], a11y: { textScale: 100, reduceMotion: false, highContrast: false, strongFocus: false } });
         await wait(800);
         dom.groupClosed = !ipc.ownedWindows().some((w) => /group\.html/.test(w.webContents.getURL()));
+        // Batch 9: layouts, edge dock, scripts, quick links, aliases, start-up, AI off by default.
+        const sdir = path.join(dataDir(), 'scripts'); fs.mkdirSync(sdir, { recursive: true });
+        fs.writeFileSync(path.join(sdir, 'hello.ps1'), '# @aurora title: Say hello\n# @aurora mode: output\n"hello"\n');
+        applySettings({ ...current, pins: ['notepad', 'calculator'], layout: { ...current.layout, menuStyle: 'win7', dockWindow: true, dockPosition: 'left', iconSize: 'large', labels: 'never' },
+          quickLinks: [{ keyword: 'gh', name: 'GitHub', url: 'https://github.com/search?q={query}' }], aliases: { np: 'app:notepad' } });
+        await wait(2500);
+        const dockW = ipc.ownedWindows().find((w) => /dock\.html$/.test(w.webContents.getURL()));
+        dom.dockWindow = !!(dockW && dockW.isVisible());
+        dom.dockVertical = dockW ? await dockW.webContents.executeJavaScript(`document.body.classList.contains('vertical') && document.querySelectorAll('.app').length`) : 0;
+        dom.dockBounds = dockW ? dockW.getBounds() : null;
+        showStartMenu(); await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`); await wait(800);
+        dom.menuStyle = await win.webContents.executeJavaScript(`document.body.classList.contains('menu-win7') && getComputedStyle(document.getElementById('w7side')).display`);
+        dom.labelsNever = await win.webContents.executeJavaScript(`document.getElementById('taskbar').classList.contains('labels-never')`);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-win7.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        await win.webContents.executeJavaScript(`document.getElementById('tab-settings').click()`); await wait(1500);
+        dom.settings9 = await win.webContents.executeJavaScript(`({ layout: document.getElementById('ly-menu').value, mods: document.querySelectorAll('#st-mods .chip').length, qlinks: document.getElementById('qlinks').value, store: document.querySelectorAll('#plugins .plug').length, ai: document.getElementById('ai-state').textContent, startupNote: document.getElementById('st-win').disabled })`);
+        dom.scripts = await win.webContents.executeJavaScript(`window.shell.scriptsList()`);
+        dom.aiOffError = await win.webContents.executeJavaScript(`window.shell.aiAsk('hi').then(() => 'answered', (e) => String(e.message || e))`);
+        dom.startupStatus = await win.webContents.executeJavaScript(`window.shell.startupStatus()`);
+        applySettings({ ...current, layout: { ...current.layout, menuStyle: 'win11', dockWindow: false, labels: 'always', iconSize: 'medium' } });
+        await wait(800);
+        dom.dockClosed = !ipc.ownedWindows().some((w) => /dock\.html$/.test(w.webContents.getURL()));
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
       } catch (e) { errors.push('executeJavaScript: ' + e.message); }
       try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* screenshot is optional */ }
@@ -357,7 +385,7 @@ function runSmoke() {
         const pw = features.palette; features.showPalette();
         const ask = async (q) => pw.webContents.executeJavaScript(`(async () => { const q = document.getElementById('pq'); q.value = ${JSON.stringify(q)}; q.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 400)); return [...document.querySelectorAll('#results li')].slice(0, 3).map(li => li.textContent); })()`);
         await new Promise((r) => setTimeout(r, 1500));
-        launcher = { hotkey: paletteKey, bookmark: await ask('github'), empty: await ask(''), calc: await ask('2+3*4'), convert: await ask('10 km to mi'), command: await ask('> dark'), emoji: await ask('emoji fire'), app: await ask('notepad') };
+        launcher = { hotkey: paletteKey, quickLink: await ask('gh aurora'), alias: await ask('np'), script: await ask('script hello'), find: await ask('find report'), winCmd: await ask('> left half'), aiPrefix: await ask('ai hello'), bookmark: await ask('github'), empty: await ask(''), calc: await ask('2+3*4'), convert: await ask('10 km to mi'), command: await ask('> dark'), emoji: await ask('emoji fire'), app: await ask('notepad') };
         pw.webContents.on('console-message', (_e, level, message) => { if (level >= 3) errors.push('launcher: ' + message); });
       } catch (e) { errors.push('launcher: ' + e.message); }
       const report = { ok: errors.length === 0, errors, dom, launcher, indexedApps: indexed.size, hotkeys: hotkeyStatus,
@@ -377,12 +405,14 @@ function boot() {
     features = require('./features').setup({ SMOKE, ps, getSettings: () => current, applySettings, extensionsDir: () => path.join(dataDir(), 'extensions'),
     withDialog, showStartMenu, hideMenu: () => win.hide(), paletteKey: () => paletteKey,
     appsList: () => [...indexed.values()].map(({ id, name }) => ({ id, name })),
+    launch: (id) => launchById(id), snapForeground, embedded: () => opts.embedded, dataDir,
     menuCommand: (id) => { showStartMenu(); win.webContents.send('menu-command', id); },
     confirm: async ({ title, message, detail, button }) => (await withDialog(() => dialog.showMessageBox({ type: 'question', title, message, detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }))).response === 0 });
     screen.on('display-removed', () => { if (running && win.isVisible()) showStartMenu(); });
   }
   features.start(); registerHotkeys(); features.syncGlass();
   running = true;
+  if (current.startup.openMenuOnStart && !SMOKE) setTimeout(showStartMenu, 800);
   if (SMOKE) runSmoke();
 }
 

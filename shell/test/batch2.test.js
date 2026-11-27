@@ -92,7 +92,7 @@ test('accent: picks the dominant vivid hue, ignores greys, parses the wallpaper 
 });
 
 test('settings: notes are capped, dock options sanitised', () => {
-  const s = settings.sanitize({ notes: 'x'.repeat(5000), dock: { autoHide: true, magnify: 'no' } });
+  const s = settings.sanitize({ notes: 'x'.repeat(settings.MAX_NOTES + 1000), dock: { autoHide: true, magnify: 'no' } });
   assert.strictEqual(s.notes.length, settings.MAX_NOTES);
   assert.deepStrictEqual(s.dock, { autoHide: true, magnify: true });
   assert.strictEqual(settings.sanitize({ notes: 42 }).notes, '');

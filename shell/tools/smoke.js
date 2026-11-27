@@ -65,6 +65,20 @@ child.on('exit', () => {
     d.contrastOn !== 'rgb(0, 0, 0)' && 'high contrast not applied',
     d.zoom !== '1.15' && 'text size not applied',
     !d.groupClosed && 'desktop group did not close',
+    !d.dockWindow && 'edge dock did not open',
+    d.dockVertical !== 2 && 'left dock is not vertical with 2 apps',
+    d.menuStyle !== 'flex' && 'Windows 7 menu style not applied',
+    !d.labelsNever && 'taskbar label setting not applied',
+    !(d.settings9 && d.settings9.layout === 'win7' && d.settings9.mods === 7 && /gh \| GitHub/.test(d.settings9.qlinks) && d.settings9.store >= 8) && 'batch 9 settings not shown',
+    !(Array.isArray(d.scripts) && d.scripts.some((s) => s.title === 'Say hello' && s.mode === 'output')) && 'script command not listed',
+    !/AI is off/.test(d.aiOffError || '') && 'AI should be off by default',
+    !(d.startupStatus && d.startupStatus.embedded === false) && 'start-up status missing',
+    !d.dockClosed && 'edge dock did not close',
+    !(r.launcher && r.launcher.quickLink && /GitHub: aurora/.test(r.launcher.quickLink[0])) && 'quick link not offered',
+    !(r.launcher && r.launcher.alias && /np/.test(r.launcher.alias[0])) && 'alias not offered',
+    !(r.launcher && r.launcher.script && /Say hello/.test(r.launcher.script[0])) && 'script not offered',
+    !(r.launcher && r.launcher.find && /Search your files/.test(r.launcher.find[0])) && 'file search not offered',
+    !(r.launcher && r.launcher.winCmd && r.launcher.winCmd.some((t) => /left half/.test(t))) && 'window command not offered',
     !(r.launcher && r.launcher.bookmark && r.launcher.bookmark.some((t) => /GitHub/.test(t))) && 'bookmark not in launcher'
   ].filter(Boolean);
   if (problems.length) { console.error('smoke: FAIL\n- ' + problems.join('\n- ')); process.exit(1); }

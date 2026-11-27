@@ -47,7 +47,7 @@ test('services: clipboard history, weather parsing, previews, bars', () => {
   const s = require('../src/services');
   let l = []; for (const t of ['a', 'b', 'a', '  ', '', 'x'.repeat(s.CLIP_MAX_CHARS + 1)]) l = s.pushClip(l, t);
   assert.deepStrictEqual(l, ['a', 'b']);
-  assert.strictEqual(s.pushClip(Array.from({ length: 30 }, (_, i) => 't' + i), 'new').length, s.CLIP_MAX);
+  assert.strictEqual(s.pushClip(Array.from({ length: s.CLIP_MAX + 5 }, (_, i) => 't' + i), 'new').length, s.CLIP_MAX);
   assert.strictEqual(s.clipPreview('a\n\n b', 80), 'a b');
   assert.match(s.geocodeUrl('São Paulo'), /^https:\/\/geocoding-api\.open-meteo\.com\/.*name=S%C3%A3o%20Paulo$/);
   for (const bad of ['', 'x', 'a&b=c', '<script>', 'x'.repeat(61)]) assert.throws(() => s.geocodeUrl(bad), bad);

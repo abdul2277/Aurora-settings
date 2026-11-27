@@ -137,7 +137,7 @@
   const prevTab = window.onTabShown;
   window.onTabShown = (tab) => {
     if (prevTab) prevTab(tab);
-    if (tab === 'settings') { drawGlass(); drawPlugins(); }
+    if (tab === 'settings') drawGlass();                // the extension store (menu-extra6.js) draws #plugins
     if (tab === 'widgets') { drawTodos(); drawHabits(); }
     if (tab === 'tools') { drawDisks(); cleanInfo(); }
     if (tab === 'apps') drawSuggestions();

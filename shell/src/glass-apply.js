@@ -17,7 +17,13 @@
     for (const [k, v] of Object.entries(vars)) document.documentElement.style.setProperty(k, v);
     const fx = s.fx || {};
     document.body.classList.toggle('anim', fx.animations !== false);
-    document.body.classList.toggle('animated-accent', !!fx.animatedAccent);
+    document.body.classList.toggle('animated-accent', !!fx.animatedAccent && !(s.a11y && s.a11y.reduceMotion));
+    const a = s.a11y || {};
+    document.documentElement.style.zoom = String((a.textScale || 100) / 100);
+    document.body.classList.toggle('a11y-still', !!a.reduceMotion);
+    document.body.classList.toggle('a11y-contrast', !!a.highContrast);
+    document.body.classList.toggle('a11y-focus', !!a.strongFocus);
+    if (a.reduceMotion) document.body.classList.remove('anim');
   }
   // Opening animation each time a window is shown.
   const appear = () => { if (!document.body.classList.contains('anim')) return; document.body.classList.add('closed'); requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('closed'))); };

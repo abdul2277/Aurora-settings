@@ -11,6 +11,7 @@ const GL = require('./glass');
 const LF = require('./life');
 const B7 = require('./batch7');
 const { isZone } = require('./snap');
+const B8 = require('./batch8');
 
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DEFAULTS = {
@@ -20,7 +21,8 @@ const DEFAULTS = {
   clipboardHistory: false, snippets: [], weather: { enabled: false, city: '', unit: 'c' }, barsOnAllDisplays: false, fileFavorites: [],
   hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: [],
   glass: { ...GL.DEFAULT }, fx: { animations: true, animatedAccent: false, sounds: false }, todos: [], habits: [], usage: {},
-  pinnedClips: [], windowRules: [], bookmarks: [], customThemes: []
+  pinnedClips: [], windowRules: [], bookmarks: [], customThemes: [],
+  groups: [], a11y: { ...B8.A11Y_DEFAULT }, organizerLog: []
 };
 const MAX_NOTES = 4000;
 const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
@@ -72,7 +74,10 @@ function sanitize(raw) {
     pinnedClips: B7.sanitizePins(r.pinnedClips),
     windowRules: B7.sanitizeRules(r.windowRules, isZone),
     bookmarks: B7.sanitizeBookmarks(r.bookmarks),
-    customThemes: B7.sanitizeThemes(r.customThemes)
+    customThemes: B7.sanitizeThemes(r.customThemes),
+    groups: B8.sanitizeGroups(r.groups),
+    a11y: B8.sanitizeA11y(r.a11y),
+    organizerLog: Array.isArray(r.organizerLog) ? r.organizerLog.filter((m) => m && B8.isLocalPath(m.from) && B8.isLocalPath(m.to)).slice(0, 2000).map((m) => ({ from: m.from, to: m.to })) : []
   };
 }
 

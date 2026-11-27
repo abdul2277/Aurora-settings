@@ -44,6 +44,8 @@ async function command(id) {
   if (kind === 'game') return set({ gameMode: !settings.gameMode });
   if (kind === 'capture') return S.openCapture();
   if (kind === 'switcher') return S.openSwitcher();
+  if (kind === 'shelf') return S.openShelf();
+  if (kind === 'a11y') return set({ a11y: { ...settings.a11y, highContrast: !settings.a11y.highContrast } });
   if (kind === 'ruler') return S.openRuler();
   if (kind === 'magnifier') return S.magnifier(arg === 'on');
   if (kind === 'glass') return set({ glass: { ...settings.glass, style: arg } });

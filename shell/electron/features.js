@@ -18,6 +18,7 @@ function setup(ctx) {
   let palette = null; let clips = []; let clipTimer = null; let lastClip = '';
   let extensions = { commands: [], errors: [] };
   const bars = new Map();                                           // displayId -> BrowserWindow
+  let notifHistory = [];                                            // the shell's own notifications (memory only)
 
   // ---- Launcher window ----
   function createPalette() {
@@ -151,6 +152,7 @@ function setup(ctx) {
     return true;
   });
   ipc.handle('notify', (_e, title, body) => {
+    notifHistory = require('../src/batch8').pushNotif(notifHistory, { title, body });
     if (require('../src/extras').isFocus(ctx.getSettings().focusUntil, Date.now())) return false;   // focus mode: quiet
     if (Notification.isSupported() && typeof title === 'string') new Notification({ title: title.slice(0, 80), body: String(body || '').slice(0, 200) }).show();
     return true;
@@ -332,7 +334,7 @@ function setup(ctx) {
     const s = ctx.getSettings(); const now = Date.now();
     const due = LF.dueReminders(s.todos, now);
     if (!due.length || X.isFocus(s.focusUntil, now)) return;
-    for (const t of due) if (Notification.isSupported()) new Notification({ title: 'Reminder', body: t.text }).show();
+    for (const t of due) { notifHistory = B8.pushNotif(notifHistory, { title: 'Reminder', body: t.text }); if (Notification.isSupported()) new Notification({ title: 'Reminder', body: t.text }).show(); }
     const ids = new Set(due.map((t) => t.id));
     ctx.applySettings({ ...s, todos: s.todos.map((t) => (ids.has(t.id) ? { ...t, notified: true } : t)) });
   }
@@ -566,12 +568,133 @@ function setup(ctx) {
     return true;
   });
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); }
+  // ---------- Batch 8 ----------
+  const B8 = require('../src/batch8');
+  const F8 = require('../src/files');
+  const { app, webContents } = require('electron');
+  const psEnv = (script, env) => new Promise((resolve, reject) => require('child_process').execFile('powershell.exe',
+    ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 15000, windowsHide: true, env: { ...process.env, ...env } }, (e, out) => (e ? reject(e) : resolve(out))));
+
+  // Notification history (the shell's own notifications: reminders, timers, pomodoro).
+  ipc.handle('notif:list', () => notifHistory);
+  ipc.handle('notif:read-all', () => { notifHistory = B8.markAllRead(notifHistory); return true; });
+  ipc.handle('notif:clear', () => { notifHistory = []; return true; });
+
+  // Quick settings: brightness where supported, and fixed Windows pages for the rest.
+  ipc.handle('quick:brightness', async () => (isWin ? sys.parseBrightness(await ps(sys.brightnessGetScript()).catch(() => '')) : null));
+  ipc.handle('quick:set-brightness', async (_e, v) => { const sc = sys.brightnessSetScript(Math.round(Number(v))); if (isWin && !SMOKE) await ps(sc); return true; });
+  const QUICK_PAGES = { wifi: 'ms-settings:network-wifi', bluetooth: 'ms-settings:bluetooth', nightlight: 'ms-settings:nightlight', airplane: 'ms-settings:network-airplanemode', hotspot: 'ms-settings:network-mobilehotspot', display: 'ms-settings:display' };
+  ipc.handle('quick:open', async (_e, id) => {
+    const uri = Object.prototype.hasOwnProperty.call(QUICK_PAGES, id) ? QUICK_PAGES[id] : null; if (!uri) throw new Error('Unknown page');
+    if (!SMOKE) await shell.openExternal(uri); return true;
+  });
+
+  // File shelf: drop files in, drag them out later. Paths stay in memory only.
+  let shelf = []; let shelfWin = null;
+  function showShelf() {
+    if (!shelfWin || shelfWin.isDestroyed()) {
+      const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+      shelfWin = ipc.own(new BrowserWindow({ x: d.x + d.width - 300, y: d.y + Math.round(d.height * 0.2), width: 280, height: 380, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true, resizable: true, show: false, webPreferences: webPrefs }));
+      shelfWin.loadFile(path.join(__dirname, '..', 'src', 'shelf.html'));
+      shelfWin.once('ready-to-show', () => shelfWin.show());
+      syncGlass();
+    } else shelfWin.show();
+    return true;
+  }
+  const sendShelf = () => ipc.send('shelf-changed', shelf.map((p) => ({ path: p, name: B8.baseName(p) })));
+  ipc.handle('shelf:open', () => showShelf());
+  ipc.handle('shelf:close', () => { if (shelfWin && !shelfWin.isDestroyed()) shelfWin.hide(); return true; });
+  ipc.handle('shelf:list', () => shelf.map((p) => ({ path: p, name: B8.baseName(p) })));
+  ipc.handle('shelf:add', (_e, paths) => { shelf = B8.shelfAdd(shelf, (Array.isArray(paths) ? paths : []).map(F8.checkPath).filter((p) => p && fs.existsSync(p))); sendShelf(); return shelf.length; });
+  ipc.handle('shelf:remove', (_e, p) => { shelf = B8.shelfRemove(shelf, p); sendShelf(); return true; });
+  ipc.handle('shelf:clear', () => { shelf = []; sendShelf(); return true; });
+  ipc.on('shelf:drag', (e, p) => {                            // drag a shelf item out to Explorer or another app
+    if (!shelf.includes(p) || !fs.existsSync(p)) return;
+    const icon = nativeImage.createFromPath(path.join(__dirname, '..', 'assets', 'tray.ico')).resize({ width: 32 });
+    e.sender.startDrag({ file: p, icon });
+  });
+
+  // Wallpaper per monitor. The chosen image path goes to PowerShell through an environment variable.
+  ipc.handle('wall:list', async () => (isWin ? sys.parseWallpapers(await ps(sys.wallpaperListScript()).catch(() => '')) : []));
+  ipc.handle('wall:set', async (_e, index) => {
+    const sc = sys.wallpaperSetScript(Number(index));
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: `Wallpaper for display ${Number(index) + 1}`, properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp'] }] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = F8.checkPath(r.filePaths[0]); if (!p) throw new Error('Pick a picture on this PC');
+    if (isWin && !SMOKE) await psEnv(sc, { AURORA_WP: p });
+    return p;
+  });
+
+  // Desktop organizer: sort loose desktop files into Desktop\Organized\<type>, with undo.
+  const desktopDir = () => app.getPath('desktop');
+  const listDesktop = () => fs.readdirSync(desktopDir(), { withFileTypes: true }).map((e) => ({ name: e.name, dir: e.isDirectory() }));
+  ipc.handle('org:plan', () => { const plan = B8.planOrganize(listDesktop(), desktopDir()); const counts = {}; for (const m of plan) counts[m.category] = (counts[m.category] || 0) + 1; return { total: plan.length, counts, canUndo: ctx.getSettings().organizerLog.length > 0 }; });
+  ipc.handle('org:run', async () => {
+    const plan = B8.planOrganize(listDesktop(), desktopDir());
+    if (!plan.length) return { moved: 0 };
+    const ok = await ctx.confirm({ title: 'Tidy the desktop', message: `Move ${plan.length} files into folders by type?`, detail: `They go to ${desktopDir()}\Organized. You can undo this.`, button: 'Tidy up' });
+    if (!ok || SMOKE) return null;
+    const done = [];
+    for (const m of plan) {
+      try {
+        if (fs.existsSync(m.to)) continue;                  // never overwrite
+        fs.mkdirSync(path.dirname(m.to), { recursive: true }); fs.renameSync(m.from, m.to); done.push({ from: m.from, to: m.to });
+      } catch (_) { /* in use */ }
+    }
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, organizerLog: done });
+    return { moved: done.length };
+  });
+  ipc.handle('org:undo', async () => {
+    const log = ctx.getSettings().organizerLog; if (!log.length) return { restored: 0 };
+    let restored = 0;
+    for (const m of B8.undoPlan(log)) { try { if (!fs.existsSync(m.to) && fs.existsSync(m.from)) { fs.renameSync(m.from, m.to); restored++; } } catch (_) { /* moved or in use */ } }
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, organizerLog: [] });
+    return { restored };
+  });
+
+  // Desktop groups: frameless windows on the desktop that show a folder's contents.
+  const groupWins = new Map();
+  function syncGroups() {
+    const groups = ctx.getSettings().groups; const ids = new Set(groups.map((g) => g.id));
+    for (const [id, w] of groupWins) if (!ids.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); groupWins.delete(id); }
+    if (!palette) return;                                   // shell stopped
+    for (const g of groups) {
+      if (groupWins.has(g.id)) continue;
+      const w = ipc.own(new BrowserWindow({ x: g.x, y: g.y, width: g.width, height: g.height, frame: false, transparent: true, skipTaskbar: true, resizable: true, show: false, webPreferences: webPrefs }));
+      w.loadFile(path.join(__dirname, '..', 'src', 'group.html'), { query: { id: g.id } });
+      w.once('ready-to-show', () => w.showInactive());
+      let t = null; const save = () => { clearTimeout(t); t = setTimeout(() => { if (w.isDestroyed()) return; const b = w.getBounds(); const s = ctx.getSettings(); ctx.applySettings({ ...s, groups: s.groups.map((x) => (x.id === g.id ? { ...x, ...b } : x)) }); }, 600); };
+      w.on('moved', save); w.on('resized', save);
+      groupWins.set(g.id, w);
+    }
+  }
+  const groupById = (id) => ctx.getSettings().groups.find((g) => g.id === id);
+  ipc.handle('group:info', (_e, id) => { const g = groupById(id); if (!g) throw new Error('Unknown group'); return { name: g.name, path: g.path, items: fs.existsSync(g.path) ? F8.listDir(g.path, fs).slice(0, 300) : [] }; });
+  ipc.handle('group:open', async (_e, id, name) => {
+    const g = groupById(id); if (!g || !F8.isSafeName(name)) throw new Error('Unknown item');
+    const p = path.join(g.path, name); if (!F8.isInside(p, g.path)) throw new Error('Unknown item');
+    if (!SMOKE) { const err = await shell.openPath(p); if (err) throw new Error(err); } return true;
+  });
+  ipc.handle('group:add', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Show a folder on the desktop', properties: ['openDirectory'] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = F8.checkPath(r.filePaths[0]); if (!p) throw new Error('Pick a folder on this PC');
+    const s = ctx.getSettings(); const d = screen.getPrimaryDisplay().workArea;
+    const g = { id: 'g' + Date.now().toString(36), name: B8.baseName(p), path: p, x: d.x + 40 + 30 * s.groups.length, y: d.y + 40 + 30 * s.groups.length, width: 320, height: 260 };
+    ctx.applySettings({ ...s, groups: [...s.groups, g] }); return g.id;
+  });
+  ipc.handle('group:remove', (_e, id) => { const s = ctx.getSettings(); ctx.applySettings({ ...s, groups: s.groups.filter((g) => g.id !== id) }); return true; });
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); }
   function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
     if (clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; images = []; }
     if (rulesTimer) { clearInterval(rulesTimer); rulesTimer = null; }
+    for (const w of groupWins.values()) if (!w.isDestroyed()) w.destroy();
+    groupWins.clear();
+    if (shelfWin && !shelfWin.isDestroyed()) shelfWin.destroy();
+    shelfWin = null;
     for (const w of [ruler, switcher]) if (w && !w.isDestroyed()) w.destroy();
     ruler = null; switcher = null;
     if (cornerTimer) { clearInterval(cornerTimer); cornerTimer = null; }
@@ -583,6 +706,6 @@ function setup(ctx) {
     if (palette && !palette.isDestroyed()) palette.destroy();
     palette = null;
   }
-  return { start, stop, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
+  return { start, stop, showShelf, syncGroups, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
 }
 module.exports = { setup };

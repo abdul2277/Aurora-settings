@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Desktop group</title>
+<style>
+  body { margin: 0; font: 12px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #box { height: calc(100vh - 2px); box-sizing: border-box; border-radius: 12px; padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--panel, #121a33); }
+  header { -webkit-app-region: drag; font-weight: 600; font-size: 13px; padding: 2px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #items { flex: 1; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 4px; align-content: start; }
+  .it { padding: 6px 4px; border-radius: 8px; text-align: center; cursor: pointer; word-break: break-word; line-height: 1.25; }
+  .it:hover, .it:focus { background: rgba(255, 255, 255, .12); outline: none; }
+  .it b { display: block; font-size: 22px; font-weight: 400; }
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body>
+<div id="box"><header id="title">Group</header><div id="items" role="list"></div></div>
+<script src="glass.js"></script>
+<script src="glass-apply.js"></script>
+<script src="group.js"></script>
+</body>
+</html>

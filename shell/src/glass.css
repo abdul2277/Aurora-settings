@@ -34,3 +34,10 @@ body.anim section:not(.hidden) { animation: aurora-in .2s ease both; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Accessibility pack. */
+body.a11y-still *, body.a11y-still *::before, body.a11y-still *::after { animation: none !important; transition: none !important; }
+body.a11y-contrast { --glass-surface: #000 !important; --glass-surface-2: #000 !important; --glass-blur: 0px !important; --glass-border: #fff !important; --glass-highlight: transparent !important; --glass-sheen: none !important; --text: #fff !important; --accent: #ffff00 !important; --bg: #000 !important; --panel: #000 !important; }
+body.a11y-contrast button, body.a11y-contrast .btn, body.a11y-contrast .chip, body.a11y-contrast input, body.a11y-contrast select, body.a11y-contrast textarea { border: 1px solid #fff !important; }
+body.a11y-contrast li.sel, body.a11y-contrast nav button.on { background: #ffff00 !important; color: #000 !important; }
+body.a11y-focus :focus-visible { outline: 3px solid var(--accent, #38e1d6) !important; outline-offset: 2px !important; }

@@ -72,6 +72,8 @@
       { id: 'tab:cheat', title: 'Show keyboard shortcuts (cheat sheet)' },
       { id: 'capture:new', title: 'Quick note' },
       { id: 'switcher:open', title: 'App switcher (window thumbnails)' },
+      { id: 'shelf:open', title: 'File shelf' },
+      { id: 'a11y:contrast', title: 'Toggle high contrast' },
       { id: 'ruler:open', title: 'Screen ruler' },
       { id: 'magnifier:on', title: 'Magnifier on' },
       { id: 'magnifier:off', title: 'Magnifier off' },

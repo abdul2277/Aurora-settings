@@ -6,6 +6,7 @@ const { ipcMain, globalShortcut } = require('electron');
 
 const PREFIX = 'aurora-shell:';
 const handle = (channel, fn) => ipcMain.handle(PREFIX + channel, fn);
+const on = (channel, fn) => ipcMain.on(PREFIX + channel, fn);
 
 const windows = new Set();
 const own = (w) => { windows.add(w); w.on('closed', () => windows.delete(w)); return w; };
@@ -21,4 +22,4 @@ function registerKey(acc, fn) {
 }
 function unregisterKeys() { for (const k of keys) { try { globalShortcut.unregister(k); } catch (_) { /* gone */ } } keys.clear(); }
 
-module.exports = { PREFIX, handle, own, ownedWindows, send, registerKey, unregisterKeys };
+module.exports = { PREFIX, handle, on, own, ownedWindows, send, registerKey, unregisterKeys };

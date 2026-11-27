@@ -55,6 +55,16 @@ child.on('exit', () => {
     !(d.switcherTiles > 0) && 'app switcher empty',
     !d.rulerOpen && 'ruler did not open',
     !d.rulerClosedByEsc && 'ruler did not close on Esc',
+    !(d.tiles >= 3) && 'live tiles missing',
+    !/Smoke/.test(d.notifs || '') && 'notification history empty',
+    typeof d.brightnessHidden !== 'boolean' && 'quick settings missing',
+    !d.orgInfo && 'desktop organizer did not load',
+    !(d.walls >= 1) && 'wallpapers per monitor missing',
+    !d.shelfOpen && 'shelf did not open',
+    d.groupItems !== 1 && 'desktop group did not show its folder',
+    d.contrastOn !== 'rgb(0, 0, 0)' && 'high contrast not applied',
+    d.zoom !== '1.15' && 'text size not applied',
+    !d.groupClosed && 'desktop group did not close',
     !(r.launcher && r.launcher.bookmark && r.launcher.bookmark.some((t) => /GitHub/.test(t))) && 'bookmark not in launcher'
   ].filter(Boolean);
   if (problems.length) { console.error('smoke: FAIL\n- ' + problems.join('\n- ')); process.exit(1); }

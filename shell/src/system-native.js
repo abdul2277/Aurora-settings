@@ -148,5 +148,40 @@ const magnifierScript = (on) => {
     keys.map((k) => `[K.B]::keybd_event(${k},0,0,[UIntPtr]::Zero)`).concat(keys.slice().reverse().map((k) => `[K.B]::keybd_event(${k},0,2,[UIntPtr]::Zero)`)).join('; ');
 };
 
+// ---- Brightness (laptop and other built-in panels; desktop monitors usually say "not supported") ----
+const brightnessGetScript = () => "$b = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue | Select-Object -First 1; if ($b) { $b.CurrentBrightness } else { 'none' }";
+function brightnessSetScript(percent) {
+  if (!Number.isInteger(percent) || percent < 0 || percent > 100) throw new Error('Brightness must be 0-100');
+  return `$m = Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods -ErrorAction Stop | Select-Object -First 1; Invoke-CimMethod -InputObject $m -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = [byte]${percent} } | Out-Null; ${percent}`;
+}
+const parseBrightness = (t) => { const m = /^\s*(\d{1,3})\s*$/m.exec(String(t || '')); return m && Number(m[1]) <= 100 ? Number(m[1]) : null; };
+
+// ---- Wallpaper per monitor (documented IDesktopWallpaper COM interface, original declaration) ----
+// The image path is never put in the script: it is read from the AURORA_WP environment variable.
+const WALL_CS = [
+  'using System; using System.Runtime.InteropServices;',
+  '[ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IDesktopWallpaperA {',
+  ' void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string m, [MarshalAs(UnmanagedType.LPWStr)] string w);',
+  ' [return: MarshalAs(UnmanagedType.LPWStr)] string GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string m);',
+  ' [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint i);',
+  ' uint GetMonitorDevicePathCount(); }',
+  '[ComImport, Guid("C2CF3110-460E-4fc1-B9D0-8A1C0C9CC4BD")] class DesktopWallpaperA { }',
+  'public static class AuroraWall {',
+  '  static IDesktopWallpaperA W() { return (IDesktopWallpaperA)(new DesktopWallpaperA()); }',
+  '  public static string List() { var w = W(); var sb = new System.Text.StringBuilder(); uint n = w.GetMonitorDevicePathCount(); for (uint i = 0; i < n; i++) { string id = w.GetMonitorDevicePathAt(i); string p = ""; try { p = w.GetWallpaper(id); } catch { } sb.Append(i).Append("|").Append(p).Append("\\n"); } return sb.ToString(); }',
+  '  public static void Set(uint i, string path) { var w = W(); w.SetWallpaper(w.GetMonitorDevicePathAt(i), path); }',
+  '}'
+].join(' ');
+const WALL_TYPES = `if (-not ('AuroraWall' -as [type])) { Add-Type -TypeDefinition '${WALL_CS}' };`;
+const wallpaperListScript = () => `${WALL_TYPES} [AuroraWall]::List()`;
+function wallpaperSetScript(index) {
+  if (!Number.isInteger(index) || index < 0 || index > 15) throw new Error('Invalid monitor');
+  return `${WALL_TYPES} if (-not $env:AURORA_WP -or -not (Test-Path -LiteralPath $env:AURORA_WP)) { throw 'missing image' }; [AuroraWall]::Set(${index}, $env:AURORA_WP)`;
+}
+function parseWallpapers(text) {
+  return String(text || '').split(/\r?\n/).map((l) => /^(\d{1,2})\|(.*)$/.exec(l.trim())).filter(Boolean).map((m) => ({ index: Number(m[1]), path: m[2].slice(0, 1024) }));
+}
+
 module.exports = { volumeGetScript, volumeSetScript, muteScript, parseVolume, DESKTOP_ACTIONS, desktopScript, themeModeArgs, rectsScript, parseRects, moveScript,
-  mixerListScript, mixerSetScript, mixerMuteScript, parseMixer, topmostScript, magnifierScript };
+  mixerListScript, mixerSetScript, mixerMuteScript, parseMixer, topmostScript, magnifierScript,
+  brightnessGetScript, brightnessSetScript, parseBrightness, wallpaperListScript, wallpaperSetScript, parseWallpapers };

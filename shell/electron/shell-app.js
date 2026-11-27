@@ -324,6 +324,30 @@ function runSmoke() {
         dom.rulerOpen = !!(rl && rl.isVisible());
         if (rl) { await rl.webContents.executeJavaScript(`dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await wait(600); }
         dom.rulerClosedByEsc = !ipc.ownedWindows().some((w) => /ruler\.html$/.test(w.webContents.getURL()));
+        // Batch 8: tiles, quick settings, notifications, shelf, organizer, wallpapers, groups, accessibility.
+        showStartMenu(); await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`); await wait(1500);
+        dom.tiles = await win.webContents.executeJavaScript(`document.querySelectorAll('#tiles .tile').length`);
+        await win.webContents.executeJavaScript(`window.shell.notify('Smoke', 'hello')`);
+        await win.webContents.executeJavaScript(`document.getElementById('tab-widgets').click()`); await wait(2500);
+        dom.notifs = await win.webContents.executeJavaScript(`document.getElementById('notifs').textContent`);
+        dom.brightnessHidden = await win.webContents.executeJavaScript(`document.getElementById('bright-row').classList.contains('hidden')`);
+        await win.webContents.executeJavaScript(`document.getElementById('tab-tools').click()`); await wait(3500);
+        dom.orgInfo = await win.webContents.executeJavaScript(`document.getElementById('org-info').textContent`);
+        dom.walls = await win.webContents.executeJavaScript(`document.querySelectorAll('#walls .clip').length`);
+        features.showShelf(); await wait(1500);
+        const shelfW = ipc.ownedWindows().find((w) => /shelf\.html$/.test(w.webContents.getURL()));
+        dom.shelfOpen = !!(shelfW && shelfW.isVisible());
+        const gdir = fs.mkdtempSync(path.join(os.tmpdir(), 'aurora-group-')); fs.writeFileSync(path.join(gdir, 'hello.txt'), 'hi');
+        applySettings({ ...current, groups: [{ id: 'gsmoke', name: 'Smoke group', path: gdir, x: 60, y: 60, width: 320, height: 240 }], a11y: { textScale: 115, reduceMotion: true, highContrast: true, strongFocus: true } });
+        await wait(2500);
+        const gw = ipc.ownedWindows().find((w) => /group\.html/.test(w.webContents.getURL()));
+        dom.groupItems = gw ? await gw.webContents.executeJavaScript(`document.querySelectorAll('.it').length`) : 0;
+        dom.contrastOn = await win.webContents.executeJavaScript(`document.body.classList.contains('a11y-contrast') && getComputedStyle(document.getElementById('panel')).backgroundColor`);
+        dom.zoom = await win.webContents.executeJavaScript(`document.documentElement.style.zoom`);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-contrast.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        applySettings({ ...current, groups: [], a11y: { textScale: 100, reduceMotion: false, highContrast: false, strongFocus: false } });
+        await wait(800);
+        dom.groupClosed = !ipc.ownedWindows().some((w) => /group\.html/.test(w.webContents.getURL()));
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
       } catch (e) { errors.push('executeJavaScript: ' + e.message); }
       try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* screenshot is optional */ }

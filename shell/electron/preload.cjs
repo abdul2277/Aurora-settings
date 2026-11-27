@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 // Narrow bridge: the renderer can only call these named functions.
 const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, data) => cb(data));
 // Must match electron/ipc.js (a sandboxed preload cannot require local files).
@@ -89,6 +89,29 @@ contextBridge.exposeInMainWorld('shell', {
   exportThemePack: () => invoke('themes:export-pack'),
   deleteTheme: (n) => invoke('themes:delete', String(n)),
   openBookmark: (n) => invoke('bookmarks:open', String(n)),
+  notifList: () => invoke('notif:list'),
+  notifReadAll: () => invoke('notif:read-all'),
+  notifClear: () => invoke('notif:clear'),
+  brightness: () => invoke('quick:brightness'),
+  setBrightness: (v) => invoke('quick:set-brightness', Number(v)),
+  quickOpen: (id) => invoke('quick:open', String(id)),
+  openShelf: () => invoke('shelf:open'),
+  closeShelf: () => invoke('shelf:close'),
+  shelfList: () => invoke('shelf:list'),
+  shelfAddFiles: (files) => invoke('shelf:add', Array.from(files || []).slice(0, 50).map((f) => { try { return webUtils.getPathForFile(f); } catch (_) { return ''; } }).filter(Boolean)),
+  shelfRemove: (p) => invoke('shelf:remove', String(p)),
+  shelfClear: () => invoke('shelf:clear'),
+  shelfDrag: (p) => ipcRenderer.send(PREFIX + 'shelf:drag', String(p)),
+  onShelfChanged: on('shelf-changed'),
+  wallList: () => invoke('wall:list'),
+  wallSet: (i) => invoke('wall:set', Number(i)),
+  orgPlan: () => invoke('org:plan'),
+  orgRun: () => invoke('org:run'),
+  orgUndo: () => invoke('org:undo'),
+  groupInfo: (id) => invoke('group:info', String(id)),
+  groupOpen: (id, name) => invoke('group:open', String(id), String(name)),
+  groupAdd: () => invoke('group:add'),
+  groupRemove: (id) => invoke('group:remove', String(id)),
   files: {
     quick: () => invoke('fm:quick'),
     list: (dir) => invoke('fm:list', String(dir)),

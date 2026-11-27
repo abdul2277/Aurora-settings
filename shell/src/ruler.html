@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Screen ruler</title>
+<style>
+  html, body { margin: 0; height: 100%; cursor: crosshair; background: rgba(0, 0, 0, .01); font: 12px ui-monospace, monospace; color: #fff; user-select: none; overflow: hidden; }
+  .line { position: fixed; background: rgba(56, 225, 214, .85); pointer-events: none; }
+  #h { left: 0; right: 0; height: 1px; } #v { top: 0; bottom: 0; width: 1px; }
+  #box { position: fixed; border: 1px dashed #38e1d6; background: rgba(56, 225, 214, .12); pointer-events: none; display: none; }
+  #tip { position: fixed; padding: 4px 8px; border-radius: 6px; background: rgba(10, 16, 32, .9); pointer-events: none; white-space: nowrap; }
+  #help { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); padding: 6px 12px; border-radius: 8px; background: rgba(10, 16, 32, .9); font-family: system-ui, sans-serif; }
+</style>
+</head>
+<body>
+<div id="help">Drag to measure. Esc closes.</div>
+<div class="line" id="h"></div><div class="line" id="v"></div><div id="box"></div><div id="tip"></div>
+<script src="ruler.js"></script>
+</body>
+</html>

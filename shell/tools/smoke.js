@@ -47,7 +47,15 @@ child.on('exit', () => {
     !(d.disks > 0) && 'disk usage empty',
     !(d.suggestions && /Notepad/.test(d.suggestions)) && 'suggestions row empty',
     !d.captureWindow && 'quick note window did not open',
-    !d.captureSaved && 'quick note not saved'
+    !d.captureSaved && 'quick note not saved',
+    d.rulesSaved !== 1 && 'window rule not saved',
+    !/notepad = right/.test(d.rulesText || '') && 'window rules not shown',
+    !(d.galleryChips >= 8) && 'theme gallery empty',
+    typeof d.mixerRows !== 'number' && 'mixer did not load',
+    !(d.switcherTiles > 0) && 'app switcher empty',
+    !d.rulerOpen && 'ruler did not open',
+    !d.rulerClosedByEsc && 'ruler did not close on Esc',
+    !(r.launcher && r.launcher.bookmark && r.launcher.bookmark.some((t) => /GitHub/.test(t))) && 'bookmark not in launcher'
   ].filter(Boolean);
   if (problems.length) { console.error('smoke: FAIL\n- ' + problems.join('\n- ')); process.exit(1); }
   console.log('smoke: PASS (screenshot: ' + out.replace(/\.json$/, '.png') + ')');

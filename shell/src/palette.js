@@ -73,6 +73,8 @@
     const out = [];
     const windows = () => L.search((src.windows || []).map((w) => ({ ...w, name: w.title + ' ' + w.app })), text, 15)
       .map((w) => R('window', w.title, 'Switch to ' + w.app, { type: 'focus', pid: w.id }));
+    const pinned = () => (src.pins || []).filter((c) => !text || c.toLowerCase().includes(text.toLowerCase())).slice(0, 20)
+      .map((c) => R('pinned', c.replace(/\s+/g, ' ').slice(0, 100), 'Pinned clip \u00b7 Enter to copy', { type: 'copy', text: c }));
     const clips = () => (src.clips || []).filter((c) => !text || c.toLowerCase().includes(text.toLowerCase())).slice(0, 25)
       .map((c, i) => R('clip', c.replace(/\s+/g, ' ').slice(0, 100), 'Clipboard · Enter to copy', { type: 'copy', text: c, index: i }));
     const snippets = () => (src.snippets || []).filter((s) => !text || s.keyword.startsWith(text.toLowerCase()) || s.text.toLowerCase().includes(text.toLowerCase()))
@@ -81,7 +83,7 @@
     const emoji = () => searchEmoji(text, 24).map((e) => R('emoji', e.emoji + '  ' + e.name, 'Emoji · Enter to copy', { type: 'copy', text: e.emoji }));
 
     if (mode === 'windows') return windows();
-    if (mode === 'clipboard') return clips();
+    if (mode === 'clipboard') return [...pinned(), ...clips().filter((r) => !(src.pins || []).includes(r.run.text))];
     if (mode === 'snippets') return snippets();
     if (mode === 'commands') return commands();
     if (mode === 'emoji') return emoji();
@@ -108,6 +110,8 @@
       .map((c) => R('extension', c.title, c.source, { type: 'extension', id: c.id, query: '' })));
     out.push(...(src.settings ? src.settings(text) : []).map((s) => R('setting', s.name, 'Windows Settings', { type: 'launch', id: s.id })));
     for (const s of snippets().slice(0, 3)) out.push(s);
+    out.push(...(src.bookmarks || []).filter((b) => (b.name + ' ' + b.url).toLowerCase().includes(text.toLowerCase())).slice(0, 4)
+      .map((b) => R('bookmark', b.name, b.url.replace(/^https:\/\//, ''), { type: 'bookmark', name: b.name })));
     for (const line of (src.searchNotes ? src.searchNotes(src.notes, text) : [])) out.push(R('note', line.slice(0, 100), 'Note · Enter to copy', { type: 'copy', text: line }));
     out.push(...L.search(src.files || [], text, 4).map((f) => R('file', f.name, 'Recent file', { type: 'launch', id: f.id })));
     if (src.webSearch && src.webSearch.web) out.push(R('web', 'Search the web for "' + text + '"', 'Opens in your browser', { type: 'web', engine: 'web', query: text }));

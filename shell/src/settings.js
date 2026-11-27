@@ -9,6 +9,8 @@ const { checkPath } = require('./files');
 const X = require('./extras');
 const GL = require('./glass');
 const LF = require('./life');
+const B7 = require('./batch7');
+const { isZone } = require('./snap');
 
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DEFAULTS = {
@@ -17,7 +19,8 @@ const DEFAULTS = {
   dock: { autoHide: false, magnify: true }, notes: '',
   clipboardHistory: false, snippets: [], weather: { enabled: false, city: '', unit: 'c' }, barsOnAllDisplays: false, fileFavorites: [],
   hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: [],
-  glass: { ...GL.DEFAULT }, fx: { animations: true, animatedAccent: false, sounds: false }, todos: [], habits: [], usage: {}
+  glass: { ...GL.DEFAULT }, fx: { animations: true, animatedAccent: false, sounds: false }, todos: [], habits: [], usage: {},
+  pinnedClips: [], windowRules: [], bookmarks: [], customThemes: []
 };
 const MAX_NOTES = 4000;
 const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
@@ -65,7 +68,11 @@ function sanitize(raw) {
     fx: { animations: bool(fx.animations, true), animatedAccent: bool(fx.animatedAccent, false), sounds: bool(fx.sounds, false) },
     todos: LF.sanitizeTodos(r.todos),
     habits: LF.sanitizeHabits(r.habits),
-    usage: LF.sanitizeUsage(r.usage)
+    usage: LF.sanitizeUsage(r.usage),
+    pinnedClips: B7.sanitizePins(r.pinnedClips),
+    windowRules: B7.sanitizeRules(r.windowRules, isZone),
+    bookmarks: B7.sanitizeBookmarks(r.bookmarks),
+    customThemes: B7.sanitizeThemes(r.customThemes)
   };
 }
 

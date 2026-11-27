@@ -166,7 +166,11 @@ ipc.handle('launch', async (_e, id) => {
 });
 const ps = (script) => new Promise((resolve, reject) => execFile('powershell.exe',
   ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 8000, windowsHide: true }, (e, out) => (e ? reject(e) : resolve(out))));
-ipc.handle('windows:list', async () => (process.platform === 'win32' ? wl.parseWindows(await ps(wl.LIST_SCRIPT)) : []));
+ipc.handle('windows:list', async () => {
+  const list = process.platform === 'win32' ? wl.parseWindows(await ps(wl.LIST_SCRIPT)) : [];
+  if (features) features.onWindowsListed(list);
+  return list;
+});
 ipc.handle('windows:focus', async (_e, pid) => { await ps(wl.focusScript(Number(pid))); return true; });
 ipc.handle('settings:get', () => current);
 ipc.handle('settings:set', (_e, s) => applySettings(s));
@@ -219,6 +223,7 @@ function registerHotkeys() {
   if (current.gameMode) { hotkeyStatus = { registered, failed, gameMode: true }; return; }   // game mode: only the start menu key
   if (features) { paletteKey = features.registerPaletteHotkey(); (paletteKey ? registered : failed).push(paletteKey || 'launcher hotkey'); }
   if (features) { const ck = features.registerCaptureKey(); (ck ? registered : failed).push(ck || 'quick note hotkey'); }
+  if (features) { const sk = features.registerSwitcherKey(); (sk ? registered : failed).push(sk || 'app switcher hotkey'); }
   if (process.platform === 'win32') {
     for (const [acc, zone] of Object.entries(native.effectiveHotkeys(current.hotkeys))) reg(acc, () => snapForeground(zone));
   }
@@ -298,6 +303,27 @@ function runSmoke() {
         dom.captureWindow = !!(cap && cap.isVisible());
         if (cap) { await cap.webContents.executeJavaScript(`(() => { const t = document.getElementById('t'); t.value = 'smoke note'; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`); await wait(700); }
         dom.captureSaved = /smoke note/.test(current.notes);
+        // Batch 7: rules, bookmarks, gallery, mixer, switcher, ruler.
+        applySettings({ ...current, windowRules: [{ app: 'notepad', zone: 'right', onTop: false }], bookmarks: [{ name: 'GitHub', url: 'https://github.com' }] });
+        dom.rulesSaved = current.windowRules.length;
+        showStartMenu(); await win.webContents.executeJavaScript(`document.getElementById('tab-settings').click()`); await wait(1200);
+        dom.galleryChips = await win.webContents.executeJavaScript(`document.querySelectorAll('#gallery .chip').length`);
+        dom.rulesText = await win.webContents.executeJavaScript(`document.getElementById('rules').value`);
+        await win.webContents.executeJavaScript(`document.getElementById('tab-tools').click()`); await wait(4000);
+        dom.mixerRows = await win.webContents.executeJavaScript(`document.querySelectorAll('#mixer .mix').length`);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-tools7.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
+        features.showSwitcher(); await wait(4000);
+        const sw = ipc.ownedWindows().find((w) => /switcher\.html$/.test(w.webContents.getURL()));
+        dom.switcherTiles = sw ? await sw.webContents.executeJavaScript(`document.querySelectorAll('.tile').length`) : 0;
+        dom.switcherThumbs = sw ? await sw.webContents.executeJavaScript(`[...document.querySelectorAll('.tile .img')].filter(e => e.style.backgroundImage).length`) : 0;
+        if (sw) try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-switcher.png', (await sw.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        if (sw) sw.hide();
+        features.showRuler(); await wait(1500);
+        const rl = ipc.ownedWindows().find((w) => /ruler\.html$/.test(w.webContents.getURL()));
+        dom.rulerOpen = !!(rl && rl.isVisible());
+        if (rl) { await rl.webContents.executeJavaScript(`dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))`); await wait(600); }
+        dom.rulerClosedByEsc = !ipc.ownedWindows().some((w) => /ruler\.html$/.test(w.webContents.getURL()));
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
       } catch (e) { errors.push('executeJavaScript: ' + e.message); }
       try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* screenshot is optional */ }
@@ -307,7 +333,7 @@ function runSmoke() {
         const pw = features.palette; features.showPalette();
         const ask = async (q) => pw.webContents.executeJavaScript(`(async () => { const q = document.getElementById('pq'); q.value = ${JSON.stringify(q)}; q.dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 400)); return [...document.querySelectorAll('#results li')].slice(0, 3).map(li => li.textContent); })()`);
         await new Promise((r) => setTimeout(r, 1500));
-        launcher = { hotkey: paletteKey, empty: await ask(''), calc: await ask('2+3*4'), convert: await ask('10 km to mi'), command: await ask('> dark'), emoji: await ask('emoji fire'), app: await ask('notepad') };
+        launcher = { hotkey: paletteKey, bookmark: await ask('github'), empty: await ask(''), calc: await ask('2+3*4'), convert: await ask('10 km to mi'), command: await ask('> dark'), emoji: await ask('emoji fire'), app: await ask('notepad') };
         pw.webContents.on('console-message', (_e, level, message) => { if (level >= 3) errors.push('launcher: ' + message); });
       } catch (e) { errors.push('launcher: ' + e.message); }
       const report = { ok: errors.length === 0, errors, dom, launcher, indexedApps: indexed.size, hotkeys: hotkeyStatus,
@@ -326,6 +352,7 @@ function boot() {
     featuresReady = true;
     features = require('./features').setup({ SMOKE, ps, getSettings: () => current, applySettings, extensionsDir: () => path.join(dataDir(), 'extensions'),
     withDialog, showStartMenu, hideMenu: () => win.hide(), paletteKey: () => paletteKey,
+    appsList: () => [...indexed.values()].map(({ id, name }) => ({ id, name })),
     menuCommand: (id) => { showStartMenu(); win.webContents.send('menu-command', id); },
     confirm: async ({ title, message, detail, button }) => (await withDialog(() => dialog.showMessageBox({ type: 'question', title, message, detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }))).response === 0 });
     screen.on('display-removed', () => { if (running && win.isVisible()) showStartMenu(); });

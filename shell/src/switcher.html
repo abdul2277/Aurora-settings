@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>App switcher</title>
+<style>
+  body { margin: 0; font: 13px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #box { height: calc(100vh - 2px); box-sizing: border-box; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; background: var(--panel, #121a33); }
+  #q { padding: 8px 10px; border: 0; border-radius: 8px; background: rgba(0, 0, 0, .25); color: inherit; font: inherit; outline: none; }
+  #grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; overflow: auto; flex: 1; align-content: start; }
+  .tile { border-radius: 10px; padding: 6px; cursor: pointer; background: rgba(0, 0, 0, .18); border: 2px solid transparent; display: flex; flex-direction: column; gap: 4px; }
+  .tile.sel { border-color: var(--accent, #38e1d6); }
+  .tile .img { height: 110px; border-radius: 6px; background: rgba(255, 255, 255, .05) center / contain no-repeat; display: flex; align-items: center; justify-content: center; font-size: 28px; opacity: .9; }
+  .tile .t { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .tile .a { font-size: 11px; opacity: .6; }
+  footer { font-size: 11px; opacity: .6; }
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body>
+<div id="box">
+  <input id="q" type="text" placeholder="Type to filter windows" aria-label="Filter windows" spellcheck="false">
+  <div id="grid" role="listbox" aria-label="Open windows"></div>
+  <footer>Arrows to move · Enter to switch · Esc to close</footer>
+</div>
+<script src="glass.js"></script>
+<script src="glass-apply.js"></script>
+<script src="switcher.js"></script>
+</body>
+</html>

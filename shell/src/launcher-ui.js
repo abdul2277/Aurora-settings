@@ -18,7 +18,7 @@ async function refreshSources() {
     S.listExtensions().catch(() => ({ commands: [] })), S.getPresets().catch(() => ({})), S.getSettings().catch(() => null)
   ]);
   Object.assign(src, { apps, windows: wins, files, clips, extensions: ex.commands || [], commands: T.commandList({ presets: Object.keys(presets) }) });
-  if (s) { settings = s; src.snippets = s.snippets || []; src.history = s.paletteHistory || []; src.notes = s.notes || ''; }
+  if (s) { settings = s; src.snippets = s.snippets || []; src.history = s.paletteHistory || []; src.notes = s.notes || ''; src.pins = s.pinnedClips || []; src.bookmarks = s.bookmarks || []; }
   draw();
 }
 
@@ -43,6 +43,9 @@ async function command(id) {
   if (kind === 'tab' || kind === 'timer' || kind === 'focus' || kind === 'tour') return S.menuCommand(id);
   if (kind === 'game') return set({ gameMode: !settings.gameMode });
   if (kind === 'capture') return S.openCapture();
+  if (kind === 'switcher') return S.openSwitcher();
+  if (kind === 'ruler') return S.openRuler();
+  if (kind === 'magnifier') return S.magnifier(arg === 'on');
   if (kind === 'glass') return set({ glass: { ...settings.glass, style: arg } });
   if (kind === 'desktop') return S.desktop(arg);
   if (kind === 'volume') { const v = await S.getVolume(); return v && S.setMute(!v.muted); }
@@ -71,6 +74,7 @@ async function run(r) {
     if (a.type === 'focus') { await S.focusWindow(a.pid); return done(); }
     if (a.type === 'copy') { await S.copy(a.template ? fill(a.text, a.query) : a.text); say('Copied'); return done(); }
     if (a.type === 'web') { await S.webSearch(a.engine, a.query); return done(); }
+    if (a.type === 'bookmark') { await S.openBookmark(a.name); return done(); }
     if (a.type === 'command') { await command(a.id); return done(); }
     if (a.type === 'extension') {
       const res = await S.runExtension(a.id, a.query);

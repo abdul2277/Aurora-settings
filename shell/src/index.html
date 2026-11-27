@@ -89,6 +89,10 @@
   #cheat .box { background: var(--glass-surface, var(--panel, #121a33)); backdrop-filter: blur(var(--glass-blur, 0px)); border: 1px solid var(--accent, #38e1d6); border-radius: 14px; padding: 14px; width: 86%; max-height: 80%; overflow: auto; font-size: 12px; }
   #cheat table { width: 100%; border-collapse: collapse; } #cheat td { padding: 3px 4px; } #cheat td:last-child { text-align: right; font-family: ui-monospace, monospace; }
   .plug { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; } .plug small { display: block; opacity: .65; }
+  .clip { display: flex; gap: 6px; align-items: center; font-size: 12px; } .clip span { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .clip button { background: none; border: 0; color: inherit; cursor: pointer; opacity: .7; padding: 2px 4px; }
+  .clip-imgs { display: flex; gap: 6px; flex-wrap: wrap; } .clip-imgs img { height: 54px; border-radius: 6px; cursor: pointer; border: 1px solid var(--glass-border, transparent); }
+  .mix { display: grid; grid-template-columns: 110px 1fr 40px 50px; gap: 6px; align-items: center; font-size: 12px; } .mix span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .theme-chip { display: inline-flex; gap: 6px; align-items: center; } .theme-chip i { width: 14px; height: 14px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,.3); }
   .hidden { display: none !important; }
 </style>
 <link rel="stylesheet" href="glass.css">
@@ -139,6 +143,11 @@
     <div class="card"><div class="row"><strong>Clean up</strong><span id="clean-info">...</span></div><div class="btns"><button class="btn" id="clean-scan">Check</button><button class="btn" id="clean-run">Clean temporary files</button></div></div>
     <div class="card"><strong>Disks</strong><div id="disks"></div></div>
     <div class="card"><div class="row"><strong>Network</strong><span id="ping-out">Press Test</span></div><div class="btns"><button class="btn" id="ping">Test connection</button><button class="btn" id="quick-note">Quick note</button><button class="btn" id="cheat-open">Shortcuts</button></div></div>
+    <div class="card"><div class="row"><strong>Clipboard</strong><span style="font-size:11px;opacity:.6" id="clip-note"></span></div>
+      <div id="clip-pins"></div><div id="clip-recent"></div><div class="clip-imgs" id="clip-imgs"></div></div>
+    <div class="card"><div class="row"><strong>App volume</strong><button class="btn" id="mix-refresh">Refresh</button></div><div id="mixer"></div></div>
+    <div class="card"><strong>Screen</strong><div class="btns"><button class="btn" id="ruler">Ruler</button><button class="btn" id="mag-on">Magnifier on</button><button class="btn" id="mag-off">Magnifier off</button><button class="btn" id="switcher">App switcher</button></div></div>
+    <div class="card"><div class="row"><strong>Recently closed</strong><button class="btn" id="closed-clear">Clear</button></div><div id="closed"></div></div>
     <div class="card" id="wx-card"><div class="row"><strong>Weather</strong><span id="wx-place"></span></div><div id="wx-out">Turn on weather in Settings.</div></div>
   </section>
   <section id="files" class="hidden">
@@ -159,6 +168,9 @@
     <div class="row"><button class="btn" id="reset">Reset colors</button><span><button class="btn" id="import">Import...</button> <button class="btn" id="export">Export...</button></span></div>
     <div class="row"><span>Accent from wallpaper</span><button class="btn" id="wp-accent">Use wallpaper color</button></div>
     <div class="row"><span>Theme from a picture</span><button class="btn" id="img-theme">Choose image...</button></div>
+    <h3>Theme gallery</h3>
+    <div class="chips" id="gallery"></div>
+    <div class="btns"><button class="btn" id="pack-import">Import theme pack...</button><button class="btn" id="pack-export">Export theme pack...</button></div>
     <h3>Glass</h3>
     <div id="glass-preview"><div class="pane">Aa Glass preview</div></div>
     <div class="chips" id="glass-styles"></div>
@@ -170,6 +182,13 @@
     <div class="row"><label for="fx-anim">Open and close animations</label><input type="checkbox" id="fx-anim"></div>
     <div class="row"><label for="fx-acc">Animated accent colour</label><input type="checkbox" id="fx-acc"></div>
     <div class="row"><label for="fx-snd">Sound effects</label><input type="checkbox" id="fx-snd"></div>
+    <h3>Window rules</h3>
+    <label for="rules" style="font-size:13px">One per line: app = zone and/or top. Example: notepad = right, top</label>
+    <textarea id="rules" class="small" spellcheck="false"></textarea>
+    <div id="rules-zones" style="font-size:11px;opacity:.6"></div>
+    <h3>Bookmarks</h3>
+    <label for="bookmarks" style="font-size:13px">One per line: name = address. They show up in the launcher.</label>
+    <textarea id="bookmarks" class="small" spellcheck="false"></textarea>
     <h3>Plugin gallery</h3>
     <div id="plugins" class="card"></div>
     <h3>Layout</h3>
@@ -234,5 +253,7 @@
 <script src="life.js"></script>
 <script src="glass-apply.js"></script>
 <script src="menu-extra3.js"></script>
+<script src="batch7.js"></script>
+<script src="menu-extra4.js"></script>
 </body>
 </html>

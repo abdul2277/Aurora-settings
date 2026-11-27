@@ -48,11 +48,33 @@ function setup(ctx) {
     if (on && !clipTimer) { lastClip = clipboard.readText(); clipTimer = setInterval(() => {
       const t = clipboard.readText();
       if (t !== lastClip) { lastClip = t; clips = svc.pushClip(clips, t); }
+      watchImage();
     }, 1000); }
-    if (!on && clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; }
+    if (!on && clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; images = []; }
   }
   ipc.handle('clips:list', () => (ctx.getSettings().clipboardHistory ? clips : []));
-  ipc.handle('clips:clear', () => { clips = []; return true; });
+  ipc.handle('clips:clear', () => { clips = []; images = []; return true; });
+  // Image clips: memory only, never written to disk. A small hash avoids storing the same picture twice.
+  let images = []; let lastImgSig = '';
+  function watchImage() {
+    let img; try { img = clipboard.readImage(); } catch (_) { return; }
+    if (!img || img.isEmpty()) return;
+    const sz = img.getSize();
+    const sig = require('crypto').createHash('sha1').update(img.resize({ width: 32 }).toBitmap()).digest('hex') + sz.width + 'x' + sz.height;
+    if (sig === lastImgSig) return;
+    lastImgSig = sig;
+    images = require('../src/batch7').pushImage(images, { sig, data: img.toDataURL(), thumb: img.resize({ width: Math.min(240, sz.width) }).toDataURL(), width: sz.width, height: sz.height, at: Date.now() });
+  }
+  ipc.handle('clips:images', () => (ctx.getSettings().clipboardHistory ? images.map(({ sig, thumb, width, height, at }) => ({ sig, thumb, width, height, at })) : []));
+  ipc.handle('clips:copy-image', (_e, sig) => {
+    const it = images.find((x) => x.sig === sig); if (!it) throw new Error('That image is gone');
+    clipboard.writeImage(require('electron').nativeImage.createFromDataURL(it.data)); lastImgSig = sig; return true;
+  });
+  ipc.handle('clips:pin', (_e, text) => {
+    if (typeof text !== 'string' || !text.trim()) throw new Error('Nothing to pin');
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, pinnedClips: require('../src/batch7').togglePin(s.pinnedClips, text.slice(0, 2000)) });
+    return ctx.getSettings().pinnedClips;
+  });
   ipc.handle('clipboard:write', (_e, text) => {
     if (typeof text !== 'string' || text.length > 20000) throw new Error('Nothing to copy');
     clipboard.writeText(text); lastClip = text; return true;
@@ -409,11 +431,149 @@ function setup(ctx) {
   ipc.handle('cheat:get', () => LF.cheatSheet({ launcherKey: ctx.paletteKey && ctx.paletteKey(), captureKey, snap: require('../src/snap-native').effectiveHotkeys(ctx.getSettings().hotkeys) }));
   ipc.handle('glass:styles', () => GL.styleList());
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); }
+  // ---------- Batch 7 ----------
+  const B7 = require('../src/batch7');
+  const snapMod = require('../src/snap');
+
+  // Window rules: every 3 s (only while rules exist), newly opened windows of a listed app are
+  // snapped to their zone and/or kept on top. Windows already open when rules start are left alone.
+  let rulesTimer = null; let seenHwnds = new Set(); let rulesFirst = true;
+  async function applyRules() {
+    const rules = ctx.getSettings().windowRules;
+    if (!rules.length || !isWin) return;
+    const wins = sys.parseRects(await ps(sys.rectsScript()).catch(() => ''));
+    const actions = rulesFirst ? [] : B7.ruleActions(wins, seenHwnds, rules);
+    rulesFirst = false; seenHwnds = new Set(wins.map((w) => w.hwnd));
+    for (const { hwnd, rule } of actions) {
+      const w = wins.find((x) => x.hwnd === hwnd);
+      try {
+        if (rule.zone && w) {
+          const centre = screen.screenToDipPoint({ x: w.x + w.width / 2, y: w.y + w.height / 2 });
+          const d = screen.getDisplayNearestPoint({ x: Math.round(centre.x), y: Math.round(centre.y) });
+          const px = screen.dipToScreenRect(null, snapMod.zoneRect(rule.zone, d.workArea));
+          if (!SMOKE) await ps(sys.moveScript([{ hwnd, x: Math.round(px.x), y: Math.round(px.y), width: Math.round(px.width), height: Math.round(px.height) }]));
+        }
+        if (rule.onTop && !SMOKE) await ps(sys.topmostScript(hwnd, true));
+      } catch (_) { /* window closed meanwhile */ }
+    }
+  }
+  function syncRules() {
+    const any = ctx.getSettings().windowRules.length > 0;
+    if (any && !rulesTimer) { rulesFirst = true; applyRules(); rulesTimer = setInterval(applyRules, 3000); }
+    if (!any && rulesTimer) { clearInterval(rulesTimer); rulesTimer = null; }
+  }
+  ipc.handle('rules:zones', () => snapMod.ZONES);
+
+  // Recently closed windows: worked out from the taskbar window list, no extra polling.
+  let lastWindows = null; let closed = [];
+  function onWindowsListed(list) {
+    if (lastWindows) { const gone = B7.closedSince(lastWindows, list, Date.now()); if (gone.length) closed = B7.pushClosed(closed, gone); }
+    lastWindows = list;
+  }
+  ipc.handle('closed:list', () => closed.map((c) => { const t = B7.reopenTarget(c, ctx.appsList()); return { ...c, reopenId: t ? t.id : null }; }));
+  ipc.handle('closed:clear', () => { closed = []; return true; });
+
+  // Per-app volume mixer.
+  ipc.handle('mixer:list', async () => (isWin ? sys.parseMixer(await ps(sys.mixerListScript())) : []));
+  ipc.handle('mixer:set', async (_e, pid, v) => { const sc = sys.mixerSetScript(Number(pid), Math.round(Number(v))); if (isWin && !SMOKE) await ps(sc); return true; });
+  ipc.handle('mixer:mute', async (_e, pid, on) => { const sc = sys.mixerMuteScript(Number(pid), on === true); if (isWin && !SMOKE) await ps(sc); return true; });
+  ipc.handle('magnifier', async (_e, on) => { const sc = sys.magnifierScript(on === true); if (isWin && !SMOKE) await ps(sc); return true; });
+
+  // Screen ruler: a see-through overlay on the display under the cursor. Esc closes it.
+  let ruler = null;
+  function showRuler() {
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    if (ruler && !ruler.isDestroyed()) ruler.destroy();
+    ruler = ipc.own(new BrowserWindow({ ...d.bounds, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true, resizable: false, movable: false, show: false, webPreferences: webPrefs }));
+    ruler.setAlwaysOnTop(true, 'screen-saver');
+    ruler.loadFile(path.join(__dirname, '..', 'src', 'ruler.html'));
+    ruler.once('ready-to-show', () => { ruler.show(); ruler.focus(); });
+    return { scale: d.scaleFactor };
+  }
+  ipc.handle('ruler:open', () => { try { ctx.hideMenu(); } catch (_) { /* no menu */ } return showRuler(); });
+  ipc.handle('ruler:close', () => { if (ruler && !ruler.isDestroyed()) ruler.destroy(); ruler = null; return true; });
+  ipc.handle('ruler:scale', (e) => { const w = BrowserWindow.fromWebContents(e.sender); const b = w ? w.getBounds() : { x: 0, y: 0 }; return screen.getDisplayNearestPoint({ x: b.x + 1, y: b.y + 1 }).scaleFactor; });
+
+  // App switcher with live thumbnails.
+  const WL = require('../src/windows-list');
+  let switcher = null; let switcherKey = null; let focusHistory = [];
+  function showSwitcher() {
+    if (!switcher || switcher.isDestroyed()) {
+      switcher = ipc.own(new BrowserWindow({ width: 900, height: 420, frame: false, transparent: true, show: false, skipTaskbar: true, alwaysOnTop: true, resizable: false, webPreferences: webPrefs }));
+      switcher.loadFile(path.join(__dirname, '..', 'src', 'switcher.html'));
+      switcher.on('blur', () => { if (!SMOKE && switcher && !switcher.isDestroyed()) switcher.hide(); });
+      syncGlass();
+    }
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    switcher.setBounds({ x: d.x + Math.round((d.width - 900) / 2), y: d.y + Math.round((d.height - 420) / 2), width: 900, height: 420 });
+    const go = () => { switcher.show(); switcher.focus(); switcher.webContents.send('switcher-shown'); };
+    if (switcher.webContents.isLoading()) switcher.webContents.once('did-finish-load', go); else go();
+  }
+  function registerSwitcherKey() {
+    switcherKey = null;
+    for (const k of ['Control+Alt+W', 'Alt+Shift+W']) if (ipc.registerKey(k, showSwitcher)) { switcherKey = k; break; }
+    return switcherKey;
+  }
+  ipc.handle('switcher:data', async () => {
+    const wins = isWin ? WL.parseWindows(await ps(WL.LIST_SCRIPT)) : [];
+    let sources = [];
+    try { sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 280, height: 170 }, fetchWindowIcons: false }); } catch (_) { /* no capture */ }
+    return B7.switcherOrder(wins, focusHistory).slice(0, 24).map((w) => {
+      const m = svc.matchPreview(sources, w.title);
+      return { ...w, thumb: m && !m.thumbnail.isEmpty() ? m.thumbnail.toDataURL() : null };
+    });
+  });
+  ipc.handle('switcher:focus', async (_e, pid) => {
+    pid = Number(pid);
+    if (switcher && !switcher.isDestroyed()) switcher.hide();
+    focusHistory = B7.pushFocus(focusHistory, pid);
+    if (isWin && !SMOKE) await ps(WL.focusScript(pid));
+    return true;
+  });
+  ipc.handle('switcher:hide', () => { if (switcher && !switcher.isDestroyed()) switcher.hide(); return true; });
+  ipc.handle('switcher:open', () => { showSwitcher(); return true; });
+
+  // Theme gallery and packs.
+  const TH = require('../src/theme');
+  ipc.handle('themes:gallery', () => ({ builtIn: B7.GALLERY, mine: ctx.getSettings().customThemes }));
+  ipc.handle('themes:apply', (_e, name) => {
+    const s = ctx.getSettings(); const t = [...s.customThemes, ...B7.GALLERY].find((x) => x.name === name);
+    if (!t) throw new Error('Unknown theme');
+    ctx.applySettings({ ...s, custom: { ...t.colors } }); return true;
+  });
+  ipc.handle('themes:import-pack', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Import themes', properties: ['openFile'], filters: [{ name: 'Aurora themes', extensions: ['json'] }] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    if (fs.statSync(r.filePaths[0]).size > 64 * 1024) throw new Error('Theme pack is too large');
+    const themes = B7.parseThemePack(fs.readFileSync(r.filePaths[0], 'utf8'));
+    const s = ctx.getSettings(); const names = new Set(themes.map((t) => t.name));
+    ctx.applySettings({ ...s, customThemes: [...themes, ...s.customThemes.filter((t) => !names.has(t.name))] });
+    return themes.length;
+  });
+  ipc.handle('themes:export-pack', async () => {
+    const s = ctx.getSettings(); const mine = { name: 'My current theme', colors: TH.resolveTheme(s.theme, s.custom) };
+    const r = await ctx.withDialog(() => dialog.showSaveDialog({ title: 'Export themes', defaultPath: 'aurora-themes.json', filters: [{ name: 'Aurora themes', extensions: ['json'] }] }));
+    if (r.canceled || !r.filePath) return false;
+    fs.writeFileSync(r.filePath, B7.exportThemePack([mine, ...s.customThemes].slice(0, 30))); return true;
+  });
+  ipc.handle('themes:delete', (_e, name) => { const s = ctx.getSettings(); ctx.applySettings({ ...s, customThemes: s.customThemes.filter((t) => t.name !== name) }); return true; });
+
+  // Bookmarks open only from the saved list (https only).
+  ipc.handle('bookmarks:open', async (_e, name) => {
+    const b = ctx.getSettings().bookmarks.find((x) => x.name === name); if (!b) throw new Error('Unknown bookmark');
+    if (!SMOKE) await shell.openExternal(b.url);
+    if (palette && !palette.isDestroyed() && !SMOKE) palette.hide();
+    return true;
+  });
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); }
   function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
-    if (clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; }
+    if (clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; images = []; }
+    if (rulesTimer) { clearInterval(rulesTimer); rulesTimer = null; }
+    for (const w of [ruler, switcher]) if (w && !w.isDestroyed()) w.destroy();
+    ruler = null; switcher = null;
     if (cornerTimer) { clearInterval(cornerTimer); cornerTimer = null; }
     if (reminderTimer) { clearInterval(reminderTimer); reminderTimer = null; }
     if (capture && !capture.isDestroyed()) capture.destroy();
@@ -423,6 +583,6 @@ function setup(ctx) {
     if (palette && !palette.isDestroyed()) palette.destroy();
     palette = null;
   }
-  return { start, stop, registerPaletteHotkey, registerCaptureKey, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
+  return { start, stop, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
 }
 module.exports = { setup };

@@ -92,4 +92,61 @@ function desktopScript(action) {
     ...down, ...up
   ].join('; ');
 }
-module.exports = { volumeGetScript, volumeSetScript, muteScript, parseVolume, DESKTOP_ACTIONS, desktopScript, themeModeArgs, rectsScript, parseRects, moveScript };
+// ---- Per-app volume: Windows audio sessions on the default output device (original declarations
+// of the documented Core Audio session interfaces). Volumes are integers 0-100, pids are integers.
+const SESSION_CS = [
+  'using System; using System.Runtime.InteropServices; using System.Collections.Generic;',
+  '[Guid("D666063F-1587-4E43-81F1-B948E807363F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceS { int Activate(ref Guid id, int ctx, IntPtr p, [MarshalAs(UnmanagedType.IUnknown)] out object o); }',
+  '[Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IMMDeviceEnumeratorS { int a(); int GetDefaultAudioEndpoint(int flow, int role, out IMMDeviceS d); }',
+  '[ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class MMDeviceEnumeratorS { }',
+  '[Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISessionManager2 { int a(); int b(); int GetSessionEnumerator(out ISessionEnumerator e); }',
+  '[Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISessionEnumerator { int GetCount(out int n); int GetSession(int i, out ISessionControl2 s); }',
+  '[Guid("bfb7ff88-7239-4fc9-8fa2-07c950be9c6d"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISessionControl2 { int s1(); int s2(); int s3(); int s4(); int s5(); int s6(); int s7(); int s8(); int s9(); int s10(); int s11(); int GetProcessId(out uint pid); int IsSystemSoundsSession(); }',
+  '[Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface ISimpleVolume { int SetMasterVolume(float v, ref Guid c); int GetMasterVolume(out float v); int SetMute(bool m, ref Guid c); int GetMute(out bool m); }',
+  'public static class AuroraMixer {',
+  '  static List<ISessionControl2> All() { var e = (IMMDeviceEnumeratorS)(new MMDeviceEnumeratorS()); IMMDeviceS d; Marshal.ThrowExceptionForHR(e.GetDefaultAudioEndpoint(0, 1, out d));',
+  '    var iid = typeof(ISessionManager2).GUID; object o; Marshal.ThrowExceptionForHR(d.Activate(ref iid, 23, IntPtr.Zero, out o)); ISessionEnumerator en; ((ISessionManager2)o).GetSessionEnumerator(out en);',
+  '    int n; en.GetCount(out n); var l = new List<ISessionControl2>(); for (int i = 0; i < n; i++) { ISessionControl2 s; if (en.GetSession(i, out s) == 0) l.Add(s); } return l; }',
+  '  public static string List() { var sb = new System.Text.StringBuilder(); foreach (var s in All()) { uint pid; s.GetProcessId(out pid); if (pid == 0) continue; var v = (ISimpleVolume)s; float f; bool m; v.GetMasterVolume(out f); v.GetMute(out m); sb.Append(pid).Append(",").Append((int)Math.Round(f * 100)).Append(",").Append(m ? 1 : 0).Append(";"); } return sb.ToString(); }',
+  '  public static void Set(uint pid, int p) { var g = Guid.Empty; foreach (var s in All()) { uint x; s.GetProcessId(out x); if (x == pid) ((ISimpleVolume)s).SetMasterVolume(p / 100f, ref g); } }',
+  '  public static void Mute(uint pid, bool m) { var g = Guid.Empty; foreach (var s in All()) { uint x; s.GetProcessId(out x); if (x == pid) ((ISimpleVolume)s).SetMute(m, ref g); } }',
+  '}'
+].join(' ');
+const MIXER_TYPES = `if (-not ('AuroraMixer' -as [type])) { Add-Type -TypeDefinition '${SESSION_CS}' };`;
+const mixerListScript = () => `${MIXER_TYPES} $r = [AuroraMixer]::List(); $r -split ';' | Where-Object { $_ } | ForEach-Object { $p = $_ -split ','; $n = (Get-Process -Id ([int]$p[0]) -ErrorAction SilentlyContinue).ProcessName; if ($n) { $_ + ',' + $n } }`;
+const okPid = (pid) => Number.isInteger(pid) && pid > 0 && pid < 2 ** 31;
+function mixerSetScript(pid, percent) {
+  if (!okPid(pid) || !Number.isInteger(percent) || percent < 0 || percent > 100) throw new Error('Invalid app volume');
+  return `${MIXER_TYPES} [AuroraMixer]::Set(${pid}, ${percent})`;
+}
+function mixerMuteScript(pid, on) {
+  if (!okPid(pid) || typeof on !== 'boolean') throw new Error('Invalid app mute');
+  return `${MIXER_TYPES} [AuroraMixer]::Mute(${pid}, $${on})`;
+}
+// "1234,50,0,chrome" lines -> [{ pid, volume, muted, app }], merged per process name.
+function parseMixer(text) {
+  const out = []; const seen = new Set();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const m = /^\s*(\d{1,10}),(\d{1,3}),([01]),([A-Za-z0-9 ._-]{1,60})\s*$/.exec(line);
+    if (!m || Number(m[2]) > 100) continue;
+    const key = m[1];
+    if (seen.has(key)) continue; seen.add(key);
+    out.push({ pid: Number(m[1]), volume: Number(m[2]), muted: m[3] === '1', app: m[4] });
+  }
+  return out;
+}
+
+// Keep a window on top (or release it). hwnd must be a validated integer.
+function topmostScript(hwnd, on) {
+  if (!Number.isSafeInteger(hwnd) || hwnd <= 0 || typeof on !== 'boolean') throw new Error('Invalid window');
+  return RECTS_TYPES + ` [void][AuroraWin]::SetWindowPos([IntPtr]${hwnd},[IntPtr]${on ? -1 : -2},0,0,0,0,0x0013)`;
+}
+// Windows Magnifier: Win + plus / Win + Esc.
+const magnifierScript = (on) => {
+  const keys = on ? [0x5B, 0xBB] : [0x5B, 0x1B];
+  return "Add-Type -Namespace K -Name B -MemberDefinition '[DllImport(\"user32.dll\")] public static extern void keybd_event(byte k, byte s, uint f, System.UIntPtr e);'; " +
+    keys.map((k) => `[K.B]::keybd_event(${k},0,0,[UIntPtr]::Zero)`).concat(keys.slice().reverse().map((k) => `[K.B]::keybd_event(${k},0,2,[UIntPtr]::Zero)`)).join('; ');
+};
+
+module.exports = { volumeGetScript, volumeSetScript, muteScript, parseVolume, DESKTOP_ACTIONS, desktopScript, themeModeArgs, rectsScript, parseRects, moveScript,
+  mixerListScript, mixerSetScript, mixerMuteScript, parseMixer, topmostScript, magnifierScript };

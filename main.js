@@ -1865,7 +1865,35 @@ Object.assign(handlers, {
   },
 });
 
-const PURE_NODE_CALLS = ['btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
+/* ---------- Keyboard shortcuts overview, app scheduled tasks, stability history ---------- */
+const HK = require('./lib/hotkeys'); const SCHED = require('./lib/schedtasks'); const REL = require('./lib/reliability');
+const HOTKEY_WHAT = { 'CommandOrControl+Alt+A': 'Show or hide Aurora', 'CommandOrControl+Alt+M': 'Mute or unmute', 'CommandOrControl+Alt+D': 'Dark mode on or off', 'CommandOrControl+Alt+K': 'Keep awake on or off', 'CommandOrControl+Alt+Space': 'Open Aurora with the command bar ready' };
+const schedSeen = new Set(); // only tasks from the last listing can be switched
+Object.assign(handlers, {
+  hotkeysInfo: async () => {
+    const gs = electron.globalShortcut; const reg = (a) => { try { return gs.isRegistered(a); } catch (_) { return false; } };
+    const bg = integration.background; const rep = bg.hotkeys(); const on = !!integration.store.get().settings.hotkeys;
+    const aurora = bg.HOTKEYS.map((a) => ({ accel: HK.normalize(a).accel, label: HK.label(a), what: HOTKEY_WHAT[a] || a, source: 'background', status: !on ? 'off' : rep.ok.includes(a) ? 'on' : rep.failed.includes(a) ? 'taken' : 'off' }));
+    if (launcher && launcher.hotkey()) { const a = launcher.hotkey(); aurora.push({ accel: HK.normalize(a).accel, label: HK.label(a), what: 'Aurora Launcher (quick search bar)', source: 'launcher', status: reg(a) ? 'on' : 'taken' }); }
+    aurora.push({ accel: 'Control+Alt+Shift+O', label: HK.label('Control+Alt+Shift+O'), what: 'Clear everything Aurora drew on the screen', source: 'screen', status: reg('CommandOrControl+Alt+Shift+O') ? 'on' : 'taken' });
+    return { aurora, windows: HK.WINDOWS, conflicts: HK.conflicts(aurora.filter((h) => h.status !== 'off')) };
+  },
+  hotkeyTest: async (a) => {
+    const n = HK.normalize(a && a.accel); const gs = electron.globalShortcut; const w = HK.WINDOWS.find((x) => HK.same(x.keys, n.accel));
+    let status; if (gs.isRegistered(n.accel)) status = 'aurora';
+    else { let ok = false; try { ok = gs.register(n.accel, () => {}); } catch (_) { ok = false; } if (ok) { try { gs.unregister(n.accel); } catch (_) { /* ignore */ } } status = ok ? 'free' : 'taken'; }
+    return { ...n, status, windows: w ? w.what : null };
+  },
+  schedTasksList: async () => { const r = SCHED.parse(await ps(SCHED.LIST_SCRIPT, 60000)); schedSeen.clear(); r.tasks.forEach((t) => schedSeen.add(t.path + '\u0000' + t.name)); return r; },
+  schedTaskSet: async (a) => {
+    const { path: tp, name } = SCHED.checkRef(a && a.path, a && a.name); if (!schedSeen.has(tp + '\u0000' + name)) throw new Error('Unknown scheduled task. Refresh the list.');
+    let out; try { out = await ps(SCHED.setScript(tp, name, !!a.enabled)); } catch (e) { throw new Error(SCHED.friendlyError(e.message)); }
+    const state = String(out || '').trim().split(/\r?\n/).pop() || 'Unknown'; return { state, enabled: state !== 'Disabled' };
+  },
+  reliabilityGet: async (a) => REL.summarize(await ps(REL.script(a && a.days), 90000))
+});
+
+const PURE_NODE_CALLS = ['hotkeysInfo', 'hotkeyTest', 'btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
 
 
 /* ---------- Desktop widgets: small always-there windows (clock, meters, notes ...) ---------- */

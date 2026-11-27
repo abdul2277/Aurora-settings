@@ -85,6 +85,7 @@
 
   /* ---------- keyboard shortcuts + cheat sheet ---------- */
   const SHORTS = [['Ctrl K', 'Command bar: search settings or type a command'], ['Ctrl Alt Space', 'Summon Aurora from anywhere, command bar ready'], ['Alt 1 to 9', 'Jump to a page in the sidebar'], ['Alt ← / Alt →', 'Back and forward between pages'], ['Ctrl + / Ctrl −  /  Ctrl 0', 'Zoom in, out, reset'], ['Ctrl Shift P', 'Keep Aurora on top'], ['?', 'Show this list'], ['Esc', 'Close the command bar or this list']];
+  window.auroraShortcuts = SHORTS;
   const sh = document.createElement('div'); sh.id = 'shortcuts'; sh.hidden = true; const card = document.createElement('div'); card.className = 'sheet'; card.append(el('div', 'label', 'Keyboard shortcuts'));
   SHORTS.forEach(([k, d]) => { const r = el('div', 'list-row'); r.append(el('kbd', '', k), el('div', 'sub', d)); card.append(r); });
   const cmdHelp = el('div', 'sub', 'Command bar examples: 2*(3+4)^2 · 5 km to miles · volume 30 · dark · timer 10 tea · note buy milk · todo call Sara · snapshot before update · theme neon · install firefox · pass 24 · roll d20 · days until 2027-01-01'); cmdHelp.style.marginTop = '8px'; card.append(cmdHelp); sh.append(card); document.body.append(sh);

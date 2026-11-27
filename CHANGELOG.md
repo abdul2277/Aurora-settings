@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+Added: Keyboard shortcuts page (Aurora hotkey status, clash finder, "is this combo free?" checker, Windows shortcut cheat sheet), Stability history page (crashes, freezes, blue screens, sudden shutdowns, score), scheduled-task autostarts on the Apps page, Glass styles on the Personalization page. All clean-room, with tests.
+Fixed: changing background settings no longer removes the launcher's and other global hotkeys.
+
 ## 1.39.0
 See "New in 1.39" in README.md.
 

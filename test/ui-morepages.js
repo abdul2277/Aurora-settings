@@ -1,0 +1,52 @@
+// UI tests for Keyboard shortcuts, Stability history, app scheduled tasks and Glass styles (renderer + mock API, headless Chromium).
+// On Windows without Playwright's own Chromium, set PW_CHANNEL=msedge to use the installed Edge.
+const path = require('path'); const assert = require('assert');
+let pw; try { pw = require('playwright'); } catch (_) { pw = require('/opt/node-tools/node_modules/playwright'); }
+const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).href + '?' + q;
+(async () => {
+  const browser = await pw.chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}); const errors = [];
+  const open = async (pageId, focus) => { const page = await browser.newPage({ viewport: { width: 1280, height: 900 } }); await page.addInitScript(() => { try { localStorage.setItem('aiFirstRun', '1'); } catch (_) {} });
+    page.on('pageerror', (e) => errors.push('pageerror: ' + e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); }); await page.goto(URL_('platform=win32')); await page.waitForFunction(() => typeof go === 'function' && window.PAGES); await page.waitForTimeout(2300); await page.evaluate(([p, f]) => go(p, f), [pageId, focus]); return page; };
+  const shot = async (p, n) => { if (process.env.SHOTS) await p.screenshot({ path: path.join(process.env.SHOTS, n + '.png'), fullPage: false }); };
+
+  // Keyboard shortcuts: status pills, clashes, in-app list, checker, Windows list filter
+  let p = await open('hotkeys');
+  await p.waitForSelector('[data-accel="Control+Alt+A"]'); assert.ok(await p.isVisible('[data-accel="Control+Alt+A"] >> text=Working'));
+  assert.ok(await p.isVisible('[data-accel="Control+Alt+K"] >> text=In use elsewhere')); assert.ok(await p.isVisible('[data-conflicts="1"] >> text=also a Windows shortcut'));
+  assert.ok(await p.isVisible('text=Command bar: search settings or type a command'), 'in-app shortcuts are listed');
+  await p.fill('#hk-test-input', 'Ctrl+Alt+J'); await p.click('#page button:has-text("Check")'); await p.waitForSelector('#hk-test-out.store-ok:has-text("is free")');
+  await p.fill('#hk-test-input', 'K'); await p.press('#hk-test-input', 'Enter'); await p.waitForSelector('#hk-test-out.store-err:has-text("block normal typing")');
+  await p.focus('#hk-test-input'); await p.fill('#hk-test-input', ''); await p.keyboard.press('Control+Alt+KeyK'); assert.equal(await p.inputValue('#hk-test-input'), 'Ctrl+Alt+K', 'pressing a combo fills the box');
+  await p.press('#hk-test-input', 'Enter'); await p.waitForSelector('#hk-test-out.store-err:has-text("already taken")');
+  await p.waitForSelector('[data-win="Win+V"]'); await p.fill('#page input[placeholder^="Filter"]', 'snip'); await p.waitForFunction(() => !document.querySelector('[data-win="Win+V"]'));
+  assert.ok(await p.isVisible('[data-win="Win+Shift+S"]')); await shot(p, 'hotkeys'); await p.close();
+
+  // Stability history
+  p = await open('reliability'); await p.waitForSelector('#rel-score:has-text("6.4")'); assert.equal(await p.locator('#rel-chart > div').count(), 30);
+  assert.ok(await p.isVisible('[data-app="chrome.exe"] >> text=3 crashes, 1 freeze')); assert.ok(await p.isVisible('text=Blue screen: 0x0000001a'));
+  await p.selectOption('#page select', '7'); await p.waitForFunction(() => document.querySelectorAll('#rel-chart > div').length === 7); await shot(p, 'reliability'); await p.close();
+
+  // Scheduled tasks on the Apps page
+  p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
+  assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));
+  await p.check('text=Show all 3 app tasks'); await p.waitForFunction(() => document.querySelectorAll('[data-task]').length === 3);
+  const sw = p.locator('[data-task="\\\\Spotify Helper"] .switch'); assert.equal(await sw.locator('input').isChecked(), false); await sw.click(); await p.waitForSelector('#toast:has-text("Spotify Helper turned on")'); assert.equal(await sw.locator('input').isChecked(), true);
+  await shot(p, 'schedtasks'); await p.close();
+
+  // Glass styles: presets apply CSS to the whole app, sliders change it, reset removes it, and it survives a reload
+  p = await open('personalization', 'glassstyles'); await p.waitForSelector('.glass-chips [data-glass="liquid"]');
+  assert.equal(await p.evaluate(() => document.getElementById('aurora-glass-style')), null, 'default look adds no CSS');
+  await p.click('.glass-chips [data-glass="liquid"]'); await p.waitForFunction(() => document.documentElement.dataset.glassstyle === 'liquid');
+  assert.match(await p.evaluate(() => getComputedStyle(document.querySelector('.sidebar')).backdropFilter), /blur\(30px\)/);
+  await p.locator('[data-glass-key="blur"]').fill('12'); await p.waitForFunction(() => /blur\(12px\)/.test(getComputedStyle(document.querySelector('.sidebar')).backdropFilter));
+  await p.reload(); await p.waitForFunction(() => typeof go === 'function'); await p.waitForTimeout(1500); assert.equal(await p.evaluate(() => document.documentElement.dataset.glassstyle), 'liquid', 'saved across restarts');
+  assert.match(await p.evaluate(() => document.getElementById('aurora-glass-style').textContent), /blur\(12px\)/);
+  await p.evaluate(() => go('personalization', 'glassstyles')); await p.waitForSelector('#page button:has-text("Back to the default look")'); await shot(p, 'glass');
+  await p.click('#page button:has-text("Back to the default look")'); await p.waitForFunction(() => !document.documentElement.dataset.glassstyle && !document.getElementById('aurora-glass-style'));
+  await p.close();
+
+  // Search finds the new pages
+  p = await open('home'); await p.keyboard.press('Control+k'); await p.fill('#paletteInput', 'blue screen'); await p.waitForSelector('#paletteResults >> text=Stability'); await p.close();
+
+  await browser.close(); const all = [...new Set(errors)]; all.forEach((e) => console.log('ERR', e.slice(0, 200))); console.log('new pages UI tests: ' + (all.length ? 'FAILED' : 'PASSED')); process.exit(all.length ? 1 : 0);
+})().catch((e) => { console.error('UI TEST FAILED:', e.message.split('\n').slice(0, 12).join('\n')); process.exit(2); });

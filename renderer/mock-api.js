@@ -207,5 +207,23 @@ if (!window.api) {
     handlers.tweakReset = (a) => { window.__tweakCalls.push(['reset', a.id]); if (a.id === 'all') TW.forEach((t) => { TV[t[1]] = t[4]; }); return true; };
   }
 
+  { // Keyboard shortcuts, app scheduled tasks and stability history (previews and UI tests)
+    const WIN = [{ keys: 'Win+V', label: 'Win + V', what: 'Clipboard history', group: 'Typing', owned: true }, { keys: 'Win+Shift+S', label: 'Win + Shift + S', what: 'Snip part of the screen', group: 'Screenshots', owned: true }, { keys: 'Alt+Space', label: 'Alt + Space', what: 'Window menu (restore, move, size, close)', group: 'Windows and desktop', owned: false }];
+    handlers.hotkeysInfo = () => ({ aurora: [{ accel: 'Control+Alt+A', label: 'Ctrl + Alt + A', what: 'Show or hide Aurora', status: 'on' }, { accel: 'Control+Alt+K', label: 'Ctrl + Alt + K', what: 'Keep awake on or off', status: 'taken' }, { accel: 'Alt+Space', label: 'Alt + Space', what: 'Aurora Launcher (quick search bar)', status: 'on' }],
+      windows: WIN, conflicts: [{ accel: 'Alt+Space', label: 'Alt + Space', kind: 'windows', with: 'Window menu (restore, move, size, close)' }] });
+    handlers.hotkeyTest = (a) => { const v = String(a.accel || '').trim(); if (!/\+/.test(v)) throw new Error('Add Ctrl, Alt, Shift or Win, or a global shortcut would block normal typing'); const label = v.split('+').join(' + '); return { accel: v, label, status: /K$/i.test(v) ? 'taken' : 'free', windows: /^win\+v$/i.test(v) ? 'Clipboard history' : null }; };
+    const TASKS = [{ name: 'OneDrive Reporting Task', path: '\\', state: 'Ready', enabled: true, author: 'Microsoft', desc: '', triggers: ['Daily'], autostart: false, actions: ['C:\\Users\\me\\AppData\\Local\\Microsoft\\OneDrive\\OneDriveStandaloneUpdater.exe /reporting'] },
+      { name: 'GoogleUpdaterTaskUser', path: '\\GoogleSystem\\', state: 'Ready', enabled: true, author: 'Google', desc: 'Keeps Google software up to date', triggers: ['At sign-in', 'Daily'], autostart: true, actions: ['C:\\Users\\me\\AppData\\Local\\Google\\GoogleUpdater\\updater.exe --wake'] },
+      { name: 'Spotify Helper', path: '\\', state: 'Disabled', enabled: false, author: 'Spotify', desc: '', triggers: ['At sign-in'], autostart: true, actions: ['C:\\Users\\me\\AppData\\Roaming\\Spotify\\Spotify.exe --autostart'] }];
+    TASKS.sort((a, b) => (a.autostart === b.autostart ? 0 : a.autostart ? -1 : 1));
+    handlers.schedTasksList = () => ({ tasks: TASKS.map((t) => ({ ...t })), windowsTasks: 187 });
+    handlers.schedTaskSet = (a) => { const t = TASKS.find((x) => x.path === a.path && x.name === a.name); if (!t) throw new Error('Unknown scheduled task. Refresh the list.'); t.state = a.enabled ? 'Ready' : 'Disabled'; t.enabled = !!a.enabled; return { state: t.state, enabled: t.enabled }; };
+    handlers.reliabilityGet = (a) => { const days = Number(a.days) || 30; const now = new Date(); const rows = [];
+      for (let i = days - 1; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i); rows.push({ date: d.toISOString().slice(0, 10), bsod: i === 3 ? 1 : 0, shutdown: i === 9 ? 1 : 0, crash: i % 4 === 0 ? 2 : 0, hang: i % 6 === 0 ? 1 : 0, updateFail: 0, update: i % 7 === 0 ? 1 : 0 }); }
+      const totals = rows.reduce((t, r) => { for (const k of Object.keys(t)) t[k] += r[k]; return t; }, { bsod: 0, shutdown: 0, crash: 0, hang: 0, updateFail: 0, update: 0 });
+      return { days, rows, totals, score: 6.4, uptimeHours: 31.5, boot: new Date(Date.now() - 31.5 * 36e5).toISOString(), topApps: [{ app: 'chrome.exe', crashes: 3, hangs: 1 }, { app: 'Discord.exe', crashes: 1, hangs: 2 }],
+        recent: [{ when: new Date(Date.now() - 3 * 864e5).toISOString(), kind: 'bsod', label: 'Blue screens', detail: '0x0000001a' }, { when: new Date(Date.now() - 4 * 864e5).toISOString(), kind: 'crash', label: 'App crashes', detail: 'chrome.exe' }] }; };
+  }
+
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

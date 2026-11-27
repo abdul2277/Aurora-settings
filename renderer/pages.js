@@ -688,7 +688,22 @@ PAGES.push({
 
 // final sidebar order
 {
-  const ORDER = ['home', 'desklook', 'oscustomize', 'pcrating', 'gpumon', 'profiles', 'automation', 'system', 'devices', 'network', 'personalization', 'notifications', 'store', 'aurora-apps', 'aurora-plus', 'aurora-pro', 'addons', 'aurora-os', 'startmenu', 'ai', 'msoff', 'cursorfix', 'diag', 'mods', 'salah', 'zakat', 'worldclock', 'picker', 'fx', 'journey', 'space', 'utils', 'apps', 'gaming', 'controllers', 'diskmap', 'access', 'time', 'privacy', 'session', 'labs', 'tweaks', 'toolbox', 'wintools', 'update', 'backup', 'dupes', 'mycmds', 'looks', 'milestones', 'autodoc'];
+  /* Keyboard shortcuts overview, stability history, app scheduled tasks and glass styles */
+  PAGES.push({
+    id: 'hotkeys', icon: '⌨️', title: 'Keyboard shortcuts', sub: 'Every Aurora hotkey, the shortcuts Windows already uses, and a checker that tells you if a combo is free',
+    sections: [
+      { title: 'Aurora hotkeys', items: [{ type: 'custom', id: 'hotkeys', label: 'Aurora global hotkeys status conflicts in use by another app', kw: 'shortcut keyboard hotkey clash conflict taken ctrl alt', render: 'hotkeys' }] },
+      { title: 'Is this shortcut free?', items: [{ type: 'custom', id: 'hotkeytest', label: 'Check if a keyboard shortcut is free or taken', kw: 'hotkey test combo available register', render: 'hotkeytest' }] },
+      { title: 'Windows shortcuts', items: [{ type: 'custom', id: 'winkeys', label: 'Windows keyboard shortcuts list cheat sheet win key', kw: 'win+v win+shift+s snip task view virtual desktop', render: 'winkeys' }] }
+    ]
+  });
+  PAGES.push({
+    id: 'reliability', icon: '📈', title: 'Stability history', sub: 'Crashes, freezes, blue screens, sudden shutdowns and updates, day by day, with a stability score',
+    sections: [{ title: 'Stability', items: [{ type: 'custom', id: 'reliability', label: 'Stability history reliability crashes blue screen BSOD unexpected shutdown app freezes uptime', kw: 'reliability monitor crash hang bugcheck kernel-power stable', render: 'reliability' }] }]
+  });
+  { const ap = PAGES.find((x) => x.id === 'apps'); if (ap) ap.sections.push({ title: 'Scheduled tasks that start apps', items: [{ type: 'custom', id: 'schedtasks', label: 'Scheduled tasks hidden autostart apps that start at sign-in task scheduler', kw: 'startup autorun updater background task scheduler logon boot', render: 'schedtasks' }] }); }
+  { const pz = PAGES.find((x) => x.id === 'personalization'); if (pz) pz.sections.splice(Math.min(1, pz.sections.length), 0, { title: 'Glass styles', items: [{ type: 'custom', id: 'glassstyles', label: 'Glass styles frosted clear liquid smoked solid blur transparency', kw: 'glass blur acrylic mica see-through transparent look theme appearance', render: 'glassstyles' }] }); }
+  const ORDER = ['home', 'desklook', 'oscustomize', 'pcrating', 'gpumon', 'profiles', 'automation', 'system', 'devices', 'network', 'personalization', 'notifications', 'store', 'aurora-apps', 'aurora-plus', 'aurora-pro', 'addons', 'aurora-os', 'startmenu', 'ai', 'msoff', 'cursorfix', 'diag', 'reliability', 'mods', 'salah', 'zakat', 'worldclock', 'picker', 'fx', 'journey', 'space', 'utils', 'apps', 'gaming', 'controllers', 'diskmap', 'access', 'hotkeys', 'time', 'privacy', 'session', 'labs', 'tweaks', 'toolbox', 'wintools', 'update', 'backup', 'dupes', 'mycmds', 'looks', 'milestones', 'autodoc'];
   PAGES.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 }
 PAGES.push({
@@ -702,6 +717,6 @@ if (typeof window !== 'undefined' && window.api && (window.api.platform === 'win
 }
 // On Linux (Aurora OS) only the pages that do not depend on Windows are shown.
 if (typeof window !== 'undefined' && window.api && (window.api.platform === 'linux' || window.api.platform === 'darwin')) {
-  const KEEP = ['btaudio', 'home', 'desklook', 'oscustomize', 'pcrating', 'gpumon', 'controllers', 'aurora-os', 'journey', 'space', 'utils', 'addons', 'aurora-apps', 'aurora-plus', 'aurora-pro', 'toolbox', 'backup', 'personalization', 'diskmap', 'dupes', 'mycmds', 'looks', 'milestones', 'autodoc', 'diag', 'salah', 'zakat', 'worldclock', 'picker', 'fx'].filter((id) => !((id === 'desklook' || id === 'oscustomize') && window.api.platform !== 'linux'));
+  const KEEP = ['btaudio', 'hotkeys', 'home', 'desklook', 'oscustomize', 'pcrating', 'gpumon', 'controllers', 'aurora-os', 'journey', 'space', 'utils', 'addons', 'aurora-apps', 'aurora-plus', 'aurora-pro', 'toolbox', 'backup', 'personalization', 'diskmap', 'dupes', 'mycmds', 'looks', 'milestones', 'autodoc', 'diag', 'salah', 'zakat', 'worldclock', 'picker', 'fx'].filter((id) => !((id === 'desklook' || id === 'oscustomize') && window.api.platform !== 'linux'));
   for (let i = PAGES.length - 1; i >= 0; i--) if (!KEEP.includes(PAGES[i].id)) PAGES.splice(i, 1);
 }

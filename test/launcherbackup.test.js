@@ -36,3 +36,12 @@ test('which copy is newer', () => {
   assert.equal(L.newer('2026-11-28T10:00:00Z', Date.parse('2026-11-27T10:00:00Z')), 'folder'); assert.equal(L.newer('2026-11-26T10:00:00Z', Date.parse('2026-11-27T10:00:00Z')), 'local');
   assert.equal(L.newer('2026-11-27T10:00:01Z', Date.parse('2026-11-27T10:00:00Z')), 'same'); assert.equal(L.newer('garbage', 5), 'local'); assert.equal(L.newer('2026-11-27T10:00:00Z', 0), 'folder');
 });
+
+test('backups never carry AI, sync or start-up choices, and a restore keeps the choices of this PC', () => {
+  const settings = { theme: 'violet', pins: ['a'], ai: { enabled: true, model: 'gpt' }, sync: { enabled: true, folder: 'D:/x' }, trustedScripts: { a: 1 }, startup: { withWindows: true } };
+  const doc = JSON.parse(L.buildShellBackup(settings)); assert.deepEqual(Object.keys(doc.settings).sort(), ['pins', 'theme']);
+  assert.equal(JSON.stringify(doc).includes('gpt'), false); assert.deepEqual(settings.ai, { enabled: true, model: 'gpt' }, 'input untouched');
+  const incoming = { theme: 'light', ai: { enabled: true, model: 'theirs' }, startup: { withWindows: false } }; const here = { theme: 'aurora', ai: { enabled: false, model: 'mine' }, sync: { enabled: false } };
+  const merged = L.mergeShellRestore(here, incoming); assert.equal(merged.theme, 'light'); assert.deepEqual(merged.ai, here.ai, 'AI settings of this PC are kept'); assert.deepEqual(merged.sync, here.sync); assert.ok(!('startup' in merged));
+  assert.deepEqual(L.mergeShellRestore(null, { theme: 'light', ai: { enabled: true } }), { theme: 'light' }); assert.deepEqual(L.mergeShellRestore({}, 5), {});
+});

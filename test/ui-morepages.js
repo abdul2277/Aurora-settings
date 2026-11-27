@@ -47,7 +47,10 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   await p.click(`${TP} [data-tool="windhawk"] button:has-text("Install")`); await p.click('.ask-back button:has-text("Cancel")'); assert.ok(!(await p.evaluate(() => window.__styleCalls)).some((c) => c[0] === 'install'), 'cancel installs nothing');
   // dock
   await p.click(`${DP} [data-style="everywhere"]`); await p.waitForSelector(`${DP} >> text=also on your other monitors`);
-  assert.equal(await p.locator(`${DP} [data-tool="opentaskbar"] button:has-text("Install")`).count(), 0, 'link-only tools have no install button'); assert.ok(await p.isVisible(`${DP} >> text=dock position (top, left, right)`));
+  assert.equal(await p.locator(`${DP} [data-tool="opentaskbar"] button:has-text("Install")`).count(), 0, 'link-only tools have no install button'); await p.click(`${DP} [data-style="leftrail"]`); await p.waitForFunction(() => { const b = document.getElementById('dock-bar'); return b.dataset.position === 'left' && b.dataset.indicators === 'false' && b.dataset.icon === 'small'; }); assert.ok(await p.isVisible(`${DP} >> text=dock on the left`));
+  await p.click(`${TP} [data-style="autohide"]`); await p.waitForFunction(() => { const b = document.getElementById('taskbar-bar'); return b.dataset.floating === 'true' && b.dataset.icon === 'large' && b.dataset.labels === 'hover'; }); assert.ok(await p.isVisible(`${TP} >> text=one button per window`));
+  await p.evaluate(() => go('autostart', 'shellstartup')); await p.waitForSelector('[data-page="shellstartup"] [data-flag="restartOnCrash"]'); assert.ok(await p.isVisible('text=may start twice'));
+  await p.click('[data-flag="openMenuOnStart"] .switch'); await p.click('[data-module="shelf"] .switch'); await p.waitForFunction(() => window.__startup.length === 2); assert.deepEqual(await p.evaluate(() => window.__startup), [{ openMenuOnStart: true }, { modules: { shelf: true } }]);
   await shot(p, 'styles'); await p.close();
 
   // Auto-start and launcher hotkey

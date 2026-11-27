@@ -180,7 +180,7 @@
         const left = p.settings.alignment === 'left';
         const bar = el('div'); bar.id = 'ss-bar'; bar.dataset.align = p.settings.alignment; bar.style.cssText = `position:absolute;left:0;right:0;bottom:0;height:34px;display:flex;align-items:center;gap:6px;padding:0 10px;justify-content:${left ? 'flex-start' : 'center'};${surf}`;
         ['▦', '🔎', '🗂', '🌐', '📁'].forEach((i, k) => { const x = el('span', '', i); x.style.cssText = `font-size:14px;${k === 0 ? 'color:' + t.accent : 'color:' + t.text}`; bar.append(x); });
-        const menu = el('div'); menu.id = 'ss-menu'; const w = p.layout === 'tiles' ? 230 : p.layout === 'classic' ? 150 : p.layout === 'list' ? 170 : 190;
+        const menu = el('div'); menu.id = 'ss-menu'; const mstyle = (p.settings.layout && p.settings.layout.menuStyle) || 'win11'; p.layout = { win11: 'grid', win10: 'tiles', win7: 'list', classic: 'classic' }[mstyle]; menu.dataset.menu = mstyle; const w = p.layout === 'tiles' ? 230 : p.layout === 'classic' ? 150 : p.layout === 'list' ? 170 : 190;
         menu.style.cssText = `position:absolute;bottom:42px;${left ? 'left:10px' : 'left:50%;transform:translateX(-50%)'};width:${w}px;height:170px;border-radius:${p.layout === 'classic' ? 0 : 10}px;padding:8px;display:grid;gap:5px;align-content:start;color:${t.text};${surf}`;
         const label = (txt) => { const x = el('div', '', txt); x.style.cssText = 'font-size:10px;opacity:.8'; return x; };
         if (p.layout === 'grid') { menu.append(label('Pinned')); const gr = el('div'); gr.style.cssText = 'display:grid;grid-template-columns:repeat(5,1fr);gap:5px'; for (let i = 0; i < 10; i++) { const c = el('i'); c.style.cssText = `display:block;height:20px;border-radius:5px;background:${i % 3 === 0 ? t.accent : 'rgba(255,255,255,.18)'}`; gr.append(c); } menu.append(gr, label('Recommended')); }
@@ -190,7 +190,7 @@
         const info = el('div', 'sub', `Colours ${p.settings.theme} · glass ${g.style} · see-through ${Math.round((1 - p.settings.opacity) * 100)}% · taskbar ${p.settings.alignment} · dock ${p.settings.dock.autoHide ? 'hides' : 'stays'}${p.settings.dock.magnify ? ' and magnifies' : ''}`); box.append(info);
         const act = el('div', 'savebar'); const status = el('span', 'sub', d.exists ? '' : 'Aurora Shell has not saved settings on this PC yet; applying creates the file.'); status.id = 'ss-status';
         act.append(B('Apply to Aurora Shell', 'primary', async () => { try { await guard(() => call('startStyleApply', { preset: sel }), p.name + ' applied. Restart Aurora Shell to see it.'); d.current = sel; d.exists = true; render(); } catch (_) { /* toast shown */ } }), status); box.append(act);
-        box.append(el('div', 'sub', 'Aurora Shell has one start menu layout, so styles change its colours, glass, see-through level, taskbar position and dock. For a truly different classic menu, use Open-Shell below. Your previous settings are copied to settings.json.before-style first.'));
+        box.append(el('div', 'sub', 'Each style sets the menu layout (Windows 11, Windows 10 tiles, Windows 7 or classic), colours, glass and taskbar position. It needs Aurora Shell 0.10 or newer; older versions ignore the layout. For a real classic Windows menu on the system Start button, use Open-Shell below. Your previous settings are copied to settings.json.before-style first.'));
         // Open-Shell
         const os = d.openShell; const c = el('div', 'card'); c.id = 'ss-openshell'; c.style.padding = '14px';
         c.append(el('b', '', 'Open-Shell (free, open source classic Start menu)'));
@@ -220,19 +220,31 @@
         box.append(el('div', 'sub', p.note));
         const stage = el('div'); stage.id = kind + '-preview'; stage.dataset.style = p.id; stage.style.cssText = 'position:relative;height:150px;border-radius:12px;overflow:hidden;background:linear-gradient(135deg,#2b5876,#4e4376 55%,#c06c84)';
         const blur = g.style === 'none' ? 0 : Math.round(g.blur / 2); const alpha = p.settings.opacity == null ? 0.85 : Math.max(0.35, Math.min(1, p.settings.opacity));
-        const bar = el('div'); bar.id = kind + '-bar'; bar.dataset.autohide = String(dk.autoHide); bar.dataset.magnify = String(dk.magnify);
+        const ly = p.settings.layout || {}; const ICON = { small: 12, medium: 16, large: 22 }[ly.iconSize] || 16; const pos = isDock ? (ly.dockPosition || 'bottom') : 'bottom'; const vert = pos === 'left' || pos === 'right';
+        const bar = el('div'); bar.id = kind + '-bar'; bar.dataset.autohide = String(dk.autoHide); bar.dataset.magnify = String(dk.magnify); bar.dataset.position = pos; bar.dataset.floating = String(!!ly.floatingBar); bar.dataset.icon = ly.iconSize || 'medium'; bar.dataset.labels = ly.labels || 'always'; bar.dataset.indicators = String(ly.indicators !== false);
         const left = p.settings.alignment === 'left'; bar.dataset.align = p.settings.alignment || 'center';
         const edge = g.style === 'crystal' || g.style === 'liquid' ? '.45' : '.12';
         const common = `background:${t.panel};opacity:${alpha};backdrop-filter:blur(${blur}px);border:1px solid rgba(255,255,255,${edge});display:flex;align-items:center;gap:8px;`;
-        bar.style.cssText = isDock ? `position:absolute;bottom:${dk.autoHide ? '-22px' : '12px'};left:50%;transform:translateX(-50%);padding:8px 14px;border-radius:16px;${common}` : `position:absolute;left:0;right:0;bottom:${dk.autoHide ? '-26px' : '0'};height:34px;padding:0 10px;justify-content:${left ? 'flex-start' : 'center'};${common}`;
-        ['▦', '🔎', '🗂', '🌐', '📁', '🎵'].forEach((ic, k) => { const x = el('span', '', ic); const sz = dk.magnify && k === 3 ? 26 : 16; x.style.cssText = `font-size:${isDock ? sz : 14}px;color:${k === 0 ? t.accent : t.text};transition:font-size .15s`; bar.append(x); });
+        const hide = dk.autoHide ? '-26px' : null; const m = ly.floatingBar ? 8 : 0;
+        if (isDock) {
+          const place = { bottom: `bottom:${hide || '10px'};left:50%;transform:translateX(-50%)`, top: `top:${dk.autoHide ? '-26px' : '10px'};left:50%;transform:translateX(-50%)`, left: `left:${dk.autoHide ? '-30px' : '10px'};top:50%;transform:translateY(-50%)`, right: `right:${dk.autoHide ? '-30px' : '10px'};top:50%;transform:translateY(-50%)` }[pos];
+          bar.style.cssText = `position:absolute;${place};padding:8px 12px;border-radius:16px;${vert ? 'flex-direction:column;' : ''}${common}`;
+        } else bar.style.cssText = `position:absolute;left:${m}px;right:${m}px;bottom:${dk.autoHide ? '-26px' : m + 'px'};height:${ICON + 20}px;padding:0 10px;border-radius:${ly.floatingBar ? 14 : 0}px;justify-content:${left ? 'flex-start' : 'center'};${common}`;
+        const names = ['Start', 'Search', 'Files', 'Web', 'Music', 'Chat'];
+        ['▦', '🔎', '🗂', '🌐', '🎵', '💬'].forEach((ic, k) => {
+          const cell = el('div'); cell.style.cssText = `display:flex;flex-direction:${vert || !isDock ? 'row' : 'column'};align-items:center;gap:2px;position:relative`;
+          const x = el('span', '', ic); const sz = dk.magnify && k === 3 ? ICON + 8 : ICON; x.style.cssText = `font-size:${sz}px;color:${k === 0 ? t.accent : t.text};transition:font-size .15s`; cell.append(x);
+          if (ly.labels === 'always' || (ly.labels === 'hover' && k === 3)) { const lb = el('span', '', names[k]); lb.style.cssText = `font-size:9px;color:${t.text};opacity:.85`; cell.append(lb); }
+          if (ly.indicators !== false && (k === 1 || k === 3)) { const dot = el('i'); dot.style.cssText = `display:block;width:4px;height:4px;border-radius:50%;background:${t.accent};${isDock && !vert ? '' : 'position:absolute;bottom:-5px;left:50%'}`; cell.append(dot); }
+          bar.append(cell);
+        });
         stage.append(bar);
         if (dk.autoHide) { const hint = el('div', 'sub', 'Hidden until you move the mouse to the edge'); hint.style.cssText = 'position:absolute;left:0;right:0;bottom:4px;text-align:center;color:#fff;font-size:11px'; stage.append(hint); }
-        if (p.settings.barsOnAllDisplays) { const m2 = el('div', 'sub', '+ also on your other monitors'); m2.style.cssText = 'position:absolute;top:8px;right:10px;color:#fff;font-size:11px'; stage.append(m2); }
+        if (p.settings.barsOnAllDisplays || ly.docks === 'all') { const m2 = el('div', 'sub', '+ also on your other monitors'); m2.style.cssText = 'position:absolute;top:8px;right:10px;color:#fff;font-size:11px'; stage.append(m2); }
         box.append(stage);
-        box.append(el('div', 'sub', `Glass ${g.style}${p.settings.opacity != null ? ' · see-through ' + Math.round((1 - p.settings.opacity) * 100) + '%' : ''}${isDock ? '' : ' · icons ' + (left ? 'left' : 'centred')} · ${dk.autoHide ? 'hides when idle' : 'always visible'}${dk.magnify ? ' · magnifies' : ''}${p.settings.barsOnAllDisplays ? ' · all monitors' : ''}`));
+        box.append(el('div', 'sub', `Glass ${g.style}${p.settings.opacity != null ? ' · see-through ' + Math.round((1 - p.settings.opacity) * 100) + '%' : ''} · icons ${ly.iconSize || 'medium'}${isDock ? ' · dock on the ' + pos : ' · icons ' + (left ? 'left' : 'centred') + (ly.floatingBar ? ' · floating rounded bar' : '') + ' · labels ' + (ly.labels || 'always') + ' · ' + (ly.grouping === 'never' ? 'one button per window' : 'windows grouped by app')}${isDock && ly.indicators === false ? ' · no running dots' : ''} · ${dk.autoHide ? 'hides when idle' : 'always visible'}${dk.magnify ? ' · magnifies' : ''}${p.settings.barsOnAllDisplays || ly.docks === 'all' ? ' · all monitors' : ''}`));
         const act = el('div', 'savebar'); act.append(B('Apply to Aurora Shell', 'primary', async () => { try { await guard(() => call('styleApply', { kind, id: sel }), p.name + ' applied. Restart Aurora Shell to see it.'); d.current = sel; d.exists = true; render(); } catch (_) { /* toast shown */ } }), el('span', 'sub', d.exists ? '' : 'Aurora Shell has not saved settings on this PC yet; applying creates the file.')); box.append(act);
-        box.append(el('div', 'sub', 'Not available in Aurora Shell yet, so no preset changes them: ' + (isDock ? 'dock position (top, left, right), icon size, indicator style, running-app dots and several docks per monitor.' : 'icon size, floating or rounded bar, text labels and grouping.') + ' Your old settings are copied to settings.json.before-style first.'));
+        box.append(el('div', 'sub', 'Needs Aurora Shell 0.10 or newer for layout options; older versions ignore them. Your old settings are copied to settings.json.before-style first.'));
         const c = el('div', 'card'); c.id = kind + '-tools'; c.style.cssText = 'padding:14px;display:grid;gap:8px'; c.append(el('b', '', 'Other open-source tools (optional)'));
         c.append(el('div', 'sub', 'These are separate programs with their own licenses. Aurora includes none of their code; it can only install them with winget after you confirm, and you can remove them here.'));
         d.tools.forEach((t) => { const r = el('div', 'list-row'); r.dataset.tool = t.id; const l = el('div'); l.append(el('div', '', `${t.name} · ${t.license}`), el('div', 'sub', t.what)); const right = el('div'); right.style.cssText = 'display:flex;gap:8px;align-items:center'; const link = el('a', '', 'Website'); link.href = t.url; link.target = '_blank'; link.rel = 'noopener'; link.style.cssText = 'color:var(--accent);font-size:12px';
@@ -288,5 +300,20 @@
         c.append(bar); box.append(c);
       });
     }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read backup settings: ' + errText(e))));
+  };
+  /* ---------- Aurora Shell start-up options (inside the Auto-start page) ---------- */
+  CUSTOM.shellstartup = (box) => {
+    box.style.gap = '8px'; box.dataset.page = 'shellstartup'; box.replaceChildren(el('div', 'muted', 'Reading Aurora Shell start-up options…'));
+    call('shellStartupInfo').then((d) => {
+      box.replaceChildren(el('div', 'muted', 'What Aurora Shell does when it starts (needs Aurora Shell 0.10 or newer). “Start with Windows” is handled by the choice above, so it is not repeated here.'));
+      if (d.doubleStart) box.append(el('div', 'store-err', 'Aurora Shell is also set to start with Windows by itself, so it may start twice. Turn one of them off.'));
+      const row = (label, desc, val, apply) => { const r = el('div', 'list-row'); const l = el('div'); l.append(el('div', '', label), el('div', 'sub', desc)); const w = el('label', 'switch'); const i = el('input'); i.type = 'checkbox'; i.checked = !!val; w.append(i, el('span', 'track'), el('span', 'thumb')); i.onchange = async () => { try { await guard(() => apply(i.checked), 'Saved. Restart Aurora Shell to use it.'); } catch (_) { i.checked = !i.checked; } }; r.append(l, w); return r; };
+      const flag = (k, label, desc) => { const r = row(label, desc, d[k], (v) => call('shellStartupSet', { patch: { [k]: v } })); r.dataset.flag = k; return r; };
+      box.append(flag('openMenuOnStart', 'Open the start menu on start', 'Shows the menu once when Aurora Shell launches.'), flag('launcherAlways', 'Keep the launcher always ready', 'The quick bar hotkey works even when no other window is open.'), flag('restartOnCrash', 'Restart after a crash', 'Starts again by itself, at most 3 times in 5 minutes.'));
+      const mods = el('div', 'card'); mods.style.cssText = 'padding:12px;display:grid;gap:6px'; mods.append(el('b', '', 'Parts to start'));
+      const NAMES = { launcher: 'Launcher', bars: 'Taskbar', dock: 'Dock', groups: 'Window groups', corners: 'Hot corners', clipboard: 'Clipboard history', shelf: 'Shelf' };
+      Object.keys(d.modules).forEach((m) => { const r = row(NAMES[m] || m, '', d.modules[m], (v) => call('shellStartupSet', { patch: { modules: { [m]: v } } })); r.dataset.module = m; mods.append(r); }); box.append(mods);
+      if (!d.exists) box.append(el('div', 'sub', 'Aurora Shell has not saved settings on this PC yet; changing a switch creates the file.'));
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read Aurora Shell start-up options: ' + errText(e))));
   };
 }

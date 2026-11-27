@@ -242,8 +242,8 @@ if (!window.api) {
   }
   { // Taskbar and dock styles preview
     const T = { aurora: { bg: '#0b1020', panel: '#121a33', accent: '#38e1d6', text: '#e8f1ff' } };
-    const mk = (id, name, align, style, hide, mag, all) => ({ id, name, note: name + ' note.', settings: { alignment: align, opacity: 0.85, glass: { style, intensity: 50, blur: 28, tint: 30 }, dock: { autoHide: hide, magnify: mag }, barsOnAllDisplays: all } });
-    const S = { taskbar: [mk('centered', 'Centred glass', 'center', 'frosted', false, true, false), mk('classicleft', 'Classic left', 'left', 'none', false, false, false), mk('autohide', 'Hide when not used', 'center', 'mica', true, true, false)], dock: [mk('mac', 'Magnifying glass dock', 'center', 'frosted', false, true, false), mk('everywhere', 'On every monitor', 'center', 'acrylic', false, true, true)] };
+    const mk = (id, name, align, style, hide, mag, all, layout) => ({ id, name, note: name + ' note.', settings: { alignment: align, opacity: 0.85, glass: { style, intensity: 50, blur: 28, tint: 30 }, dock: { autoHide: hide, magnify: mag }, barsOnAllDisplays: all, layout: layout || {} } });
+    const S = { taskbar: [mk('centered', 'Centred glass', 'center', 'frosted', false, true, false), mk('classicleft', 'Classic left', 'left', 'none', false, false, false), mk('autohide', 'Hide when not used', 'center', 'mica', true, true, false, { iconSize: 'large', floatingBar: true, labels: 'hover', grouping: 'never' })], dock: [mk('mac', 'Magnifying glass dock', 'center', 'frosted', false, true, false), mk('everywhere', 'On every monitor', 'center', 'acrylic', false, true, true), mk('leftrail', 'Left rail', 'center', 'frosted', false, true, false, { dockPosition: 'left', indicators: false, iconSize: 'small' })] };
     const tools = { taskbar: [{ id: 'windhawk', name: 'Windhawk', license: 'GPL-3.0', url: 'https://github.com/ramensoftware/windhawk', what: 'Mods.', canInstall: true, installed: false }], dock: [{ id: 'seelen', name: 'Seelen UI', license: 'AGPL-3.0', url: 'https://github.com/eythaann/Seelen-UI', what: 'Desktop.', canInstall: true, installed: false }, { id: 'opentaskbar', name: 'OpenTaskbar', license: 'MIT', url: 'https://github.com/alztrk/opentaskbar', what: 'Dock.', canInstall: false, installed: false }] };
     let cur = {}; window.__styleCalls = [];
     handlers.styleInfo = (a) => ({ kind: a.kind, presets: S[a.kind], themes: T, current: cur[a.kind] || null, exists: !!cur[a.kind], file: 'x', theme: 'aurora', tools: tools[a.kind] });
@@ -260,6 +260,10 @@ if (!window.api) {
     handlers.syncChooseFolder = () => { folder = 'C:/Users/me/OneDrive/Aurora'; return folder; };
     handlers.syncSave = (a) => { window.__sync.push(['save', a.what, a.target]); if (a.target === 'folder') saved = true; return { saved: [a.what], where: folder || 'C:/x.json' }; };
     handlers.syncRestore = (a) => { window.__sync.push(['restore', a.what, a.source]); return { restored: a.what, note: a.what === 'shell' ? 'Restart Aurora Shell to use the restored settings.' : '' }; };
+  }
+  { let st = { openMenuOnStart: false, launcherAlways: true, restartOnCrash: true, modules: { launcher: true, bars: true, dock: true, groups: true, corners: true, clipboard: true, shelf: false } }; window.__startup = [];
+    handlers.shellStartupInfo = () => ({ exists: true, ...st, shellStartsWithWindows: true, settingsStartMode: 'tray', doubleStart: true });
+    handlers.shellStartupSet = (a) => { window.__startup.push(a.patch); if (a.patch.modules) Object.assign(st.modules, a.patch.modules); else Object.assign(st, a.patch); return true; };
   }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

@@ -1891,11 +1891,54 @@ Object.assign(handlers, {
     const state = String(out || '').trim().split(/\r?\n/).pop() || 'Unknown'; return { state, enabled: state !== 'Disabled' };
   },
   reliabilityGet: async (a) => REL.summarize(await ps(REL.script(a && a.days), 90000)),
+  startStyleInfo: async () => {
+    const SS = require('./lib/startstyle'); const file = SS.shellSettingsPath(app.getPath('appData')); let cur = null, exists = false;
+    try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); exists = true; } catch (_) { /* no file yet */ }
+    const dir = SS.openShellDirs(process.env).find((d) => fs.existsSync(path.join(d, 'StartMenu.exe')));
+    const winget = String(await ps(SS.WINGET_PRESENT).catch(() => 'no')).trim() === 'yes';
+    return { presets: Object.entries(SS.PRESETS).map(([id, p]) => ({ id, name: p.name, note: p.note, layout: p.layout, settings: p.settings })), themes: SS.THEMES, current: SS.detect(cur || {}), file, exists, shell: cur ? { theme: cur.theme, alignment: cur.alignment, opacity: cur.opacity, glass: cur.glass && cur.glass.style } : null,
+      openShell: { installed: !!dir, dir: dir || '', winget, license: SS.OPEN_SHELL.license, url: SS.OPEN_SHELL.url } };
+  },
+  startStyleApply: async (a) => {
+    const SS = require('./lib/startstyle'); const id = a && a.preset; if (!SS.isPreset(id)) throw new Error('Unknown start menu style');
+    const file = SS.shellSettingsPath(app.getPath('appData')); let cur = {};
+    try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { cur = {}; }
+    const next = SS.merge(cur, id); fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (fs.existsSync(file)) { try { fs.copyFileSync(file, file + '.before-style'); } catch (_) { /* best effort */ } }
+    const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(next, null, 2)); fs.renameSync(tmp, file);
+    return { ok: true, file, preset: id };
+  },
+  openShellLaunch: async () => {
+    const SS = require('./lib/startstyle'); const dir = SS.openShellDirs(process.env).find((d) => fs.existsSync(path.join(d, 'StartMenu.exe'))); if (!dir) throw new Error('Open-Shell is not installed');
+    require('child_process').spawn(path.join(dir, 'StartMenu.exe'), ['-settings'], { detached: true, stdio: 'ignore' }).unref(); return true;
+  },
+  openShellInstall: async () => { const SS = require('./lib/startstyle'); await ps(SS.WINGET_INSTALL, 600000); return true; },
+  openShellRemove: async () => { const SS = require('./lib/startstyle'); await ps(SS.WINGET_REMOVE, 600000); return true; },
+  styleInfo: async (a) => {
+    const SS = require('./lib/startstyle'); const kind = a && a.kind; if (kind !== 'taskbar' && kind !== 'dock') throw new Error('Unknown style page');
+    const file = SS.shellSettingsPath(app.getPath('appData')); let cur = null, exists = false;
+    try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); exists = true; } catch (_) { /* no file yet */ }
+    const src = kind === 'taskbar' ? SS.TASKBAR : SS.DOCK;
+    const tools = [];
+    for (const [id, t] of Object.entries(SS.TOOLS)) { if (t.kind !== kind) continue; let installed = false; if (t.winget) installed = String(await ps(SS.toolCheck(id), 60000).catch(() => 'no')).trim() === 'yes'; tools.push({ id, name: t.name, license: t.license, url: t.url, what: t.what, canInstall: !!t.winget, installed }); }
+    return { kind, presets: Object.entries(src).map(([id, p]) => ({ id, name: p.name, note: p.note, settings: p.settings })), themes: SS.THEMES, current: (kind === 'taskbar' ? SS.detectTaskbar : SS.detectDock)(cur || {}), exists, file, theme: (cur && cur.theme) || 'aurora', tools };
+  },
+  styleApply: async (a) => {
+    const SS = require('./lib/startstyle'); const kind = a && a.kind; const id = a && a.id; const merge = kind === 'taskbar' ? SS.mergeTaskbar : kind === 'dock' ? SS.mergeDock : null; if (!merge) throw new Error('Unknown style page');
+    const file = SS.shellSettingsPath(app.getPath('appData')); let cur = {}; try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { cur = {}; }
+    const next = merge(cur, id); fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (fs.existsSync(file)) { try { fs.copyFileSync(file, file + '.before-style'); } catch (_) { /* best effort */ } }
+    const tmp = file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(next, null, 2)); fs.renameSync(tmp, file); return { ok: true, file };
+  },
+  styleToolAction: async (a) => {
+    const SS = require('./lib/startstyle'); const id = a && a.id; const act = a && a.action; if (!SS.isTool(id)) throw new Error('Unknown tool');
+    if (act === 'install') await ps(SS.toolInstall(id), 600000); else if (act === 'remove') await ps(SS.toolRemove(id), 600000); else throw new Error('Unknown action'); return true;
+  },
   bootTimeGet: async () => { const B = require('./lib/boottime'); return B.summarize(await ps(B.script(30), 60000)); },
   privacyUseGet: async () => { const P = require('./lib/privacyuse'); return P.summarize(await ps(P.script, 30000)); }
 });
 
-const PURE_NODE_CALLS = ['bootTimeGet', 'privacyUseGet', 'hotkeysInfo', 'hotkeyTest', 'btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
+const PURE_NODE_CALLS = ['styleInfo', 'styleApply', 'styleToolAction', 'startStyleInfo', 'startStyleApply', 'openShellLaunch', 'openShellInstall', 'openShellRemove', 'bootTimeGet', 'privacyUseGet', 'hotkeysInfo', 'hotkeyTest', 'btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
 
 
 /* ---------- Desktop widgets: small always-there windows (clock, meters, notes ...) ---------- */

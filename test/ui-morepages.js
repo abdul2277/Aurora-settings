@@ -31,6 +31,25 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   p = await open('privacy', 'privacyuse'); await p.waitForSelector('#pu-now:has-text("Discord.exe is using your microphone")'); assert.equal(await p.locator('[data-pu]').count(), 3);
   await p.click('#page button:has-text("Camera (1)")'); await p.waitForFunction(() => document.querySelectorAll('[data-pu]').length === 1); assert.ok(await p.isVisible('[data-pu="Microsoft.WindowsCamera"] >> text=Allowed')); await p.close();
 
+  // Start menu / Taskbar / Dock styles: live preview, apply, optional tools (all three sections share one page)
+  p = await open('startmenu', 'startstyles'); const SP = '[data-page="start"]', TP = '[data-page="taskbar"]', DP = '[data-page="dock"]';
+  await p.waitForSelector(`${SP} [data-style="classic"]`); await p.waitForSelector(`${TP} [data-style="autohide"]`); await p.waitForSelector(`${DP} [data-style="everywhere"]`);
+  assert.equal(await p.getAttribute('#ss-bar', 'data-align'), 'center');
+  await p.click(`${SP} [data-style="classic"]`); await p.waitForFunction(() => document.getElementById('ss-bar').dataset.align === 'left'); assert.equal(await p.getAttribute('#ss-preview', 'data-style'), 'classic');
+  await p.click(`${SP} button:has-text("Apply to Aurora Shell")`); await p.waitForSelector('#toast:has-text("Classic applied")'); assert.deepEqual(await p.evaluate(() => window.__startStyle.calls), [['apply', 'classic']]);
+  assert.ok(await p.isVisible('#ss-openshell >> text=MIT license')); await p.click('#ss-openshell button:has-text("Install with winget")'); await p.waitForSelector('.ask-back'); await p.click('.ask-back button:has-text("Cancel")');
+  assert.equal(await p.evaluate(() => window.__startStyle.calls.length), 1, 'nothing installs without confirming');
+  await p.click('#ss-openshell button:has-text("Install with winget")'); await p.click('.ask-back button.primary'); await p.waitForSelector('#ss-openshell >> text=Installed'); assert.deepEqual(await p.evaluate(() => window.__startStyle.calls[1]), ['install']);
+  // taskbar
+  await p.click(`${TP} [data-style="autohide"]`); await p.waitForFunction(() => document.getElementById('taskbar-bar').dataset.autohide === 'true');
+  await p.click(`${TP} button:has-text("Apply to Aurora Shell")`); await p.waitForFunction(() => (window.__styleCalls || []).some((c) => c[0] === 'apply' && c[1] === 'taskbar' && c[2] === 'autohide'));
+  assert.ok(await p.isVisible(`${TP} [data-tool="windhawk"] >> text=GPL-3.0`));
+  await p.click(`${TP} [data-tool="windhawk"] button:has-text("Install")`); await p.click('.ask-back button:has-text("Cancel")'); assert.ok(!(await p.evaluate(() => window.__styleCalls)).some((c) => c[0] === 'install'), 'cancel installs nothing');
+  // dock
+  await p.click(`${DP} [data-style="everywhere"]`); await p.waitForSelector(`${DP} >> text=also on your other monitors`);
+  assert.equal(await p.locator(`${DP} [data-tool="opentaskbar"] button:has-text("Install")`).count(), 0, 'link-only tools have no install button'); assert.ok(await p.isVisible(`${DP} >> text=dock position (top, left, right)`));
+  await shot(p, 'styles'); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

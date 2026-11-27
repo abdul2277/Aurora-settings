@@ -1,0 +1,63 @@
+const test = require('node:test'); const assert = require('node:assert/strict'); const path = require('path');
+const S = require('../lib/startstyle');
+
+// The keys Aurora Shell understands for these settings (from its own sanitizer): nothing else may be written.
+const GLASS = ['none', 'liquid', 'frosted', 'acrylic', 'mica', 'tinted', 'crystal', 'smoke'];
+const okSettings = (s) => {
+  if ('theme' in s) assert.ok(['aurora', 'violet', 'light'].includes(s.theme));
+  if ('opacity' in s) assert.ok(s.opacity >= 0.2 && s.opacity <= 1);
+  if ('alignment' in s) assert.ok(['left', 'center'].includes(s.alignment));
+  assert.ok(GLASS.includes(s.glass.style)); for (const k of ['intensity', 'blur', 'tint']) assert.ok(s.glass[k] >= 0 && s.glass[k] <= 100 && Number.isInteger(s.glass[k]), k);
+  assert.ok(s.glass.blur <= 40); assert.deepEqual(Object.keys(s.dock).sort(), ['autoHide', 'magnify']);
+  if ('barsOnAllDisplays' in s) assert.equal(typeof s.barsOnAllDisplays, 'boolean');
+};
+
+test('every preset only uses values Aurora Shell accepts', () => {
+  for (const [kind, set] of [['start', S.PRESETS], ['taskbar', S.TASKBAR], ['dock', S.DOCK]]) {
+    assert.ok(Object.keys(set).length >= 5, kind);
+    for (const [id, p] of Object.entries(set)) { assert.ok(p.name && p.note, id); okSettings(p.settings); }
+  }
+  assert.ok(S.GLASS.every((g) => GLASS.includes(g)));
+});
+
+test('start styles: merge keeps every other setting and only touches the five known keys', () => {
+  const existing = { theme: 'violet', pins: ['a'], notes: 'hi', hotkeys: { x: 1 }, glass: { style: 'smoke', lowPower: true }, dock: { autoHide: true, extra: 1 }, opacity: 0.4 };
+  const out = S.merge(existing, 'win11center');
+  assert.deepEqual(out.pins, ['a']); assert.equal(out.notes, 'hi'); assert.deepEqual(out.hotkeys, { x: 1 });
+  assert.equal(out.alignment, 'center'); assert.equal(out.glass.style, 'mica'); assert.equal(out.glass.lowPower, true, 'unrelated glass keys survive'); assert.equal(out.dock.extra, 1);
+  assert.equal(existing.theme, 'violet', 'the input is not changed'); assert.equal(S.merge(null, 'classic').alignment, 'left'); assert.equal(S.merge([], 'classic').theme, 'light');
+  assert.throws(() => S.merge({}, 'nope'), /Unknown/); assert.throws(() => S.merge({}, '__proto__'), /Unknown/); assert.throws(() => S.patchFor('constructor'), /Unknown/);
+});
+
+test('detect finds the preset that was applied and null after hand edits', () => {
+  for (const id of Object.keys(S.PRESETS)) assert.equal(S.detect(S.merge({}, id)), id, id);
+  assert.equal(S.detect({ ...S.merge({}, 'win7'), opacity: 0.5 }), null); assert.equal(S.detect(null), null);
+  for (const id of Object.keys(S.TASKBAR)) assert.equal(S.detectTaskbar(S.mergeTaskbar({}, id)), id, id);
+  for (const id of Object.keys(S.DOCK)) assert.equal(S.detectDock(S.mergeDock({}, id)), id, id);
+});
+
+test('taskbar and dock merges leave the colours and unrelated keys alone', () => {
+  const t = S.mergeTaskbar({ theme: 'light', pins: ['p'], clock: { hour24: true } }, 'autohide');
+  assert.equal(t.theme, 'light'); assert.deepEqual(t.pins, ['p']); assert.equal(t.dock.autoHide, true); assert.equal(t.alignment, 'center');
+  const d = S.mergeDock({ alignment: 'left', opacity: 0.5 }, 'everywhere');
+  assert.equal(d.alignment, 'left', 'a dock style does not move the taskbar'); assert.equal(d.opacity, 0.5); assert.equal(d.barsOnAllDisplays, true);
+  assert.throws(() => S.mergeTaskbar({}, 'x'), /Unknown taskbar/); assert.throws(() => S.mergeDock({}, 'x'), /Unknown dock/);
+});
+
+test('settings path and Open-Shell folders', () => {
+  assert.equal(S.shellSettingsPath('C:/Users/me/AppData/Roaming'), path.join('C:/Users/me/AppData/Roaming', 'aurora-shell', 'settings.json'));
+  assert.throws(() => S.shellSettingsPath(''), /per-user/);
+  assert.deepEqual(S.openShellDirs({ ProgramFiles: 'P', 'ProgramFiles(x86)': 'Q' }), [path.join('P', 'Open-Shell'), path.join('Q', 'Open-Shell')]); assert.deepEqual(S.openShellDirs(null), []);
+});
+
+test('install commands are fixed strings for known tools only', () => {
+  assert.match(S.WINGET_INSTALL, /^winget install --id Open-Shell\.Open-Shell-Menu -e /); assert.match(S.WINGET_REMOVE, /^winget uninstall --id Open-Shell\.Open-Shell-Menu/);
+  assert.equal(S.OPEN_SHELL.license, 'MIT');
+  for (const id of Object.keys(S.TOOLS)) {
+    const t = S.TOOLS[id]; assert.ok(t.license && t.url.startsWith('https://github.com/') && ['taskbar', 'dock'].includes(t.kind), id);
+    if (t.winget) { assert.match(t.winget, /^[A-Za-z0-9]+\.[A-Za-z0-9.-]+$/); assert.ok(S.toolInstall(id).includes(t.winget)); assert.doesNotMatch(S.toolInstall(id) + S.toolRemove(id), /[;|&`$]/); assert.ok(S.toolCheck(id).includes(t.winget)); }
+    else assert.throws(() => S.toolInstall(id), /no winget package/);
+  }
+  for (const bad of ['x; calc', '__proto__', 'constructor', '', null]) { assert.throws(() => S.toolInstall(bad), /Unknown tool/); assert.equal(S.isTool(bad), false); }
+  assert.equal(S.TOOLS.windhawk.license, 'GPL-3.0'); assert.equal(S.TOOLS.opentaskbar.license, 'MIT');
+});

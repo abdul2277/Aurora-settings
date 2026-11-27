@@ -229,5 +229,26 @@ if (!window.api) {
     handlers.bootTimeGet = () => ({ boots: [28, 25, 22, 41, 20, 19, 18].map((t, i) => ({ when: iso(i * 1440), total: t, main: t - 6, post: 6 })), avg: 24.7, best: 18, worst: 41, trend: 'slower' });
     handlers.privacyUseGet = () => ({ rows: [{ cap: 'microphone', device: 'Microphone', name: 'Discord.exe', path: '', allowed: true, start: iso(30), stop: null, usingNow: true }, { cap: 'webcam', device: 'Camera', name: 'Microsoft.WindowsCamera', path: '', allowed: true, start: iso(300), stop: iso(290), usingNow: false }, { cap: 'location', device: 'Location', name: 'Maps.exe', path: '', allowed: false, start: iso(5000), stop: iso(4990), usingNow: false }],
       count: { webcam: 1, microphone: 1, location: 1 }, usingNow: [{ cap: 'microphone', device: 'Microphone', name: 'Discord.exe' }] }); }
+  { // Start menu styles preview
+    const T = { aurora: { bg: '#0b1020', panel: '#121a33', accent: '#38e1d6', text: '#e8f1ff' }, violet: { bg: '#120a24', panel: '#1c1138', accent: '#a78bfa', text: '#f1eaff' }, light: { bg: '#f4f6fb', panel: '#ffffff', accent: '#2563eb', text: '#0f172a' } };
+    const P = (id, name, note, layout, theme, opacity, alignment, style, blur) => ({ id, name, note, layout, settings: { theme, opacity, alignment, glass: { style, intensity: 50, blur, tint: 30 }, dock: { autoHide: false, magnify: false } } });
+    const presets = [P('classic', 'Classic', 'Flat and solid.', 'classic', 'light', 1, 'left', 'none', 0), P('win10', 'Windows 10', 'Dark acrylic.', 'tiles', 'aurora', 0.92, 'left', 'acrylic', 30), P('win11center', 'Windows 11 (centred)', 'Mica, centred.', 'grid', 'aurora', 0.88, 'center', 'mica', 40)];
+    let applied = null, osInstalled = false; window.__startStyle = { calls: [] };
+    handlers.startStyleInfo = () => ({ presets, themes: T, current: applied, file: 'C:/x/settings.json', exists: !!applied, shell: null, openShell: { installed: osInstalled, dir: '', winget: true, license: 'MIT', url: 'https://github.com/Open-Shell/Open-Shell-Menu' } });
+    handlers.startStyleApply = (a) => { window.__startStyle.calls.push(['apply', a.preset]); applied = a.preset; return { ok: true, preset: a.preset }; };
+    handlers.openShellInstall = () => { window.__startStyle.calls.push(['install']); osInstalled = true; return true; };
+    handlers.openShellRemove = () => { window.__startStyle.calls.push(['remove']); osInstalled = false; return true; };
+    handlers.openShellLaunch = () => { window.__startStyle.calls.push(['launch']); return true; };
+  }
+  { // Taskbar and dock styles preview
+    const T = { aurora: { bg: '#0b1020', panel: '#121a33', accent: '#38e1d6', text: '#e8f1ff' } };
+    const mk = (id, name, align, style, hide, mag, all) => ({ id, name, note: name + ' note.', settings: { alignment: align, opacity: 0.85, glass: { style, intensity: 50, blur: 28, tint: 30 }, dock: { autoHide: hide, magnify: mag }, barsOnAllDisplays: all } });
+    const S = { taskbar: [mk('centered', 'Centred glass', 'center', 'frosted', false, true, false), mk('classicleft', 'Classic left', 'left', 'none', false, false, false), mk('autohide', 'Hide when not used', 'center', 'mica', true, true, false)], dock: [mk('mac', 'Magnifying glass dock', 'center', 'frosted', false, true, false), mk('everywhere', 'On every monitor', 'center', 'acrylic', false, true, true)] };
+    const tools = { taskbar: [{ id: 'windhawk', name: 'Windhawk', license: 'GPL-3.0', url: 'https://github.com/ramensoftware/windhawk', what: 'Mods.', canInstall: true, installed: false }], dock: [{ id: 'seelen', name: 'Seelen UI', license: 'AGPL-3.0', url: 'https://github.com/eythaann/Seelen-UI', what: 'Desktop.', canInstall: true, installed: false }, { id: 'opentaskbar', name: 'OpenTaskbar', license: 'MIT', url: 'https://github.com/alztrk/opentaskbar', what: 'Dock.', canInstall: false, installed: false }] };
+    let cur = {}; window.__styleCalls = [];
+    handlers.styleInfo = (a) => ({ kind: a.kind, presets: S[a.kind], themes: T, current: cur[a.kind] || null, exists: !!cur[a.kind], file: 'x', theme: 'aurora', tools: tools[a.kind] });
+    handlers.styleApply = (a) => { window.__styleCalls.push(['apply', a.kind, a.id]); cur[a.kind] = a.id; return { ok: true }; };
+    handlers.styleToolAction = (a) => { window.__styleCalls.push([a.action, a.id]); (tools.taskbar.concat(tools.dock)).forEach((t) => { if (t.id === a.id) t.installed = a.action === 'install'; }); return true; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

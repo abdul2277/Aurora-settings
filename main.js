@@ -1,6 +1,8 @@
 const electron = require('electron');
 const { app, BrowserWindow, ipcMain, shell, dialog, powerSaveBlocker } = electron;
 const { execFile } = require('child_process');
+
+function toolsDir() { const c = [path.join(path.dirname(process.execPath), 'Tools'), path.join(__dirname, '..', '..', 'Tools'), path.join(__dirname, 'Tools')]; return c.find((p) => { try { return fs.statSync(p).isDirectory(); } catch (_) { return false; } }) || null; }
 const os = require('os');
 const fs = require('fs');
 const path = require('path');
@@ -976,6 +978,16 @@ ConvertTo-Json @(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAc
     if (!insideHome(a.path) || !fs.statSync(path.resolve(a.path)).isFile()) throw new Error('Only files inside your user folder can be moved to the Recycle Bin');
     await shell.trashItem(path.resolve(a.path)); return true; // recoverable: goes to the Recycle Bin
   },
+  toolsInfo: async () => { const d = toolsDir(); return { dir: d, found: !!d, tools: ['AuroraShell', 'AuroraMods'].map((n) => ({ name: n, exists: !!d && fs.existsSync(path.join(d, n, n + '.exe')) })) }; },
+  toolsLaunch: async ({ name }) => {
+    if (process.platform !== 'win32') throw new Error('These tools are Windows only');
+    if (!['AuroraShell', 'AuroraMods'].includes(name)) throw new Error('Unknown tool');
+    const d = toolsDir(); const exe = d && path.join(d, name, name + '.exe');
+    if (!exe || !fs.existsSync(exe)) throw new Error('Tools folder not found next to Aurora Settings. Extract the full zip and keep the Tools folder.');
+    const child = require('child_process').spawn(exe, [], { detached: true, stdio: 'ignore', cwd: path.dirname(exe) });
+    child.on('error', () => {}); child.unref(); return name + ' started. Look for its icon in the tray.';
+  },
+  toolsOpenFolder: async ({ name }) => { const d = toolsDir(); if (!d) throw new Error('Tools folder not found next to Aurora Settings'); const p = name === 'AuroraWindhawkMods' || name === 'AuroraMods' || name === 'AuroraShell' ? path.join(d, name) : d; const err = await shell.openPath(p); if (err) throw new Error(err); return true; },
   openPath: async (a) => { if (!insideHome(a.path)) throw new Error('That path is outside your user folder'); const err = await shell.openPath(path.resolve(a.path)); if (err) throw new Error(err); return true; },
 
   envList: async () => {

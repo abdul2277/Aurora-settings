@@ -449,6 +449,12 @@ PAGES.push({
 PAGES.push({
   id: 'aurora-pro', icon: '🛠️', title: 'Aurora Toolkit', sub: 'PC doctor, Wi-Fi file drop, network kit, PDF, zip, QR, encrypted vault',
   sections: [
+    { title: 'Aurora Tools: taskbar and window tweaks', items: [
+      { type: 'button', id: 'tool-aurorashell', label: 'AuroraShell: taskbar styles and hotkeys', desc: 'Tray tool like TranslucentTB: transparent, blur or acrylic taskbar, global hotkeys, start with Windows', kw: 'aurorashell translucenttb taskbar transparent blur acrylic tray hotkeys tools', btn: 'Start', run: () => call('toolsLaunch', { name: 'AuroraShell' }) },
+      { type: 'button', id: 'tool-auroramods', label: 'AuroraMods: window rules and taskbar effects', desc: 'Per-app opacity, always-on-top, snap, dark title bars, rounded corners, backdrops. Tray menu has Undo all and a Status screen', kw: 'auroramods windhawk seelen mods window rules opacity topmost snap backdrop corners dark title tools', btn: 'Start', run: () => call('toolsLaunch', { name: 'AuroraMods' }) },
+      { type: 'button', id: 'tool-windhawkmods', label: 'Windhawk mods from Aurora (folder)', desc: 'Three .wh.cpp mods to paste into Windhawk: window tweaks, title cleaner, mute beeps', kw: 'windhawk mods wh.cpp inject aurora window tweaks title cleaner mute beeps tools', btn: 'Open folder', run: async () => { await call('toolsOpenFolder', { name: 'AuroraWindhawkMods' }); return 'Opened'; } },
+      { type: 'button', id: 'tool-folder', label: 'Aurora Tools folder', desc: 'Where AuroraShell, AuroraMods and the Windhawk mods live (with README and unblock helpers)', kw: 'tools folder open aurora shell mods windhawk', btn: 'Open folder', run: async () => { await call('toolsOpenFolder', {}); return 'Opened'; } }
+    ] },
     { title: 'PC Doctor', items: [{ type: 'custom', id: 'doctor', label: 'PC Doctor health check why is my pc slow memory disk startup devices advice', kw: 'slow lag problems performance check', render: 'doctor' }] },
     { title: 'Lock a file with a password', items: [{ type: 'custom', id: 'filelock', label: 'Lock encrypt decrypt unlock file password protect aur', kw: 'encrypt decrypt lock file password secure aur end to end', render: 'filelock' }] },
     { title: 'Drop: share a file over Wi-Fi', items: [{ type: 'custom', id: 'drop', label: 'Drop share send file phone wifi qr local network no cables', kw: 'airdrop nearby share transfer', render: 'drop' }] },

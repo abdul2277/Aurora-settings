@@ -1,0 +1,36 @@
+/* Aurora glass surfaces. Variables come from src/glass.js. Original styles. */
+#panel, #box, #bar, .card, #dock, #taskbar, #clock, #status, #pinmenu, #preview, #tour .box {
+  background: var(--glass-surface, var(--panel, #121a33));
+  backdrop-filter: blur(var(--glass-blur, 0px)) saturate(var(--glass-sat, 100%));
+  border: 1px solid var(--glass-border, transparent);
+  box-shadow: inset 0 1px 0 var(--glass-highlight, transparent), 0 8px 30px rgba(0, 0, 0, .25);
+}
+.card, #dock, #taskbar, #clock, #status { background: var(--glass-surface-2, var(--bg, #0b1020)); }
+#panel, #box, #bar { position: relative; overflow: hidden; isolation: isolate; }
+/* Specular sheen: a soft moving highlight across the top of the main surface. */
+#panel::before, #box::before, #bar::before {
+  content: ''; display: var(--glass-sheen, none); position: absolute; inset: -40% -20% auto -20%; height: 70%; z-index: -1; pointer-events: none;
+  background: radial-gradient(60% 50% at 30% 30%, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 70%),
+              linear-gradient(115deg, rgba(255, 255, 255, 0) 35%, rgba(255, 255, 255, .14) 50%, rgba(255, 255, 255, 0) 65%);
+  filter: var(--glass-filter, none);
+  animation: aurora-sheen 9s ease-in-out infinite alternate;
+}
+/* Edge light: a thin bright rim that makes the panel read as a thick pane. */
+#panel::after, #box::after, #bar::after {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  box-shadow: inset 0 0 0 1px var(--glass-border, transparent), inset 0 12px 24px -16px var(--glass-highlight, transparent);
+}
+@keyframes aurora-sheen { from { transform: translateX(-12%) rotate(-2deg); } to { transform: translateX(12%) rotate(2deg); } }
+
+/* Animated accent: a slow hue drift on accent surfaces (optional). */
+body.animated-accent nav button.on, body.animated-accent li.sel, body.animated-accent #start { animation: aurora-accent 12s linear infinite; }
+@keyframes aurora-accent { from { filter: hue-rotate(0deg); } to { filter: hue-rotate(360deg); } }
+
+/* Open and close animations. */
+body.anim #panel, body.anim #box { transform-origin: 50% 100%; transition: transform .18s cubic-bezier(.2, .8, .2, 1), opacity .18s ease; }
+body.anim.closed #panel, body.anim.closed #box { transform: translateY(14px) scale(.97); opacity: 0; }
+body.anim section:not(.hidden) { animation: aurora-in .2s ease both; }
+@keyframes aurora-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

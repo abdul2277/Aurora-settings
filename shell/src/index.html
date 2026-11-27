@@ -79,8 +79,19 @@
   #preview { position: fixed; z-index: 20; pointer-events: none; background: var(--panel, #121a33); border: 1px solid var(--accent, #38e1d6); border-radius: 8px; padding: 4px; }
   #preview img { display: block; max-width: 240px; max-height: 150px; } #preview div { font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   textarea.small { width: 100%; box-sizing: border-box; min-height: 70px; border: 0; border-radius: 8px; padding: 6px; background: var(--bg, #0b1020); color: inherit; font: 12px ui-monospace, monospace; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; } .chip { background: var(--glass-surface-2, var(--bg, #0b1020)); border: 1px solid var(--glass-border, transparent); color: inherit; border-radius: 999px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
+  #suggest-row { display: flex; gap: 6px; align-items: center; font-size: 12px; } #suggest-row:empty { display: none; }
+  .todo { display: flex; gap: 8px; align-items: center; font-size: 13px; } .todo.done span { text-decoration: line-through; opacity: .5; } .todo .due { margin-left: auto; font-size: 11px; opacity: .6; } .todo button { background: none; border: 0; color: inherit; cursor: pointer; opacity: .6; }
+  .habit { display: grid; grid-template-columns: 1fr repeat(7, 22px) 46px; gap: 4px; align-items: center; font-size: 12px; } .habit button { width: 22px; height: 22px; border-radius: 6px; border: 1px solid var(--glass-border, rgba(255,255,255,.15)); background: none; cursor: pointer; padding: 0; } .habit button.on { background: var(--accent, #38e1d6); }
+  #glass-preview { height: 90px; border-radius: 14px; position: relative; overflow: hidden; background: linear-gradient(135deg, #ff6b6b, #ffd43b 30%, #38d9a9 60%, #4c6ef5); }
+  #glass-preview .pane { position: absolute; inset: 14px 30px; border-radius: 12px; background: var(--glass-surface); backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat)); border: 1px solid var(--glass-border); box-shadow: inset 0 1px 0 var(--glass-highlight); display: flex; align-items: center; justify-content: center; font-weight: 600; }
+  #cheat { position: fixed; inset: 0 0 24px 0; z-index: 45; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; border-radius: 14px; }
+  #cheat .box { background: var(--glass-surface, var(--panel, #121a33)); backdrop-filter: blur(var(--glass-blur, 0px)); border: 1px solid var(--accent, #38e1d6); border-radius: 14px; padding: 14px; width: 86%; max-height: 80%; overflow: auto; font-size: 12px; }
+  #cheat table { width: 100%; border-collapse: collapse; } #cheat td { padding: 3px 4px; } #cheat td:last-child { text-align: right; font-family: ui-monospace, monospace; }
+  .plug { display: flex; justify-content: space-between; gap: 8px; align-items: center; font-size: 12px; } .plug small { display: block; opacity: .65; }
   .hidden { display: none !important; }
 </style>
+<link rel="stylesheet" href="glass.css">
 </head>
 <body>
 <div id="panel">
@@ -88,6 +99,7 @@
   <section id="apps">
     <input type="text" id="q" placeholder="Search apps, files, settings, or type 2+2" autofocus>
     <div class="bar"><label for="view">Show</label><select id="view"><option value="all">All apps</option><option value="recent">Recent</option></select></div>
+    <div id="suggest-row" aria-label="Suggested for now"></div>
     <ul id="list"></ul>
     <div id="power" aria-label="Power"></div>
   </section>
@@ -102,12 +114,18 @@
       <div class="row"><span>CPU</span><span id="st-cpu">...</span></div><div class="meter"><i id="st-cpu-bar" style="width:0"></i></div>
       <div class="row"><span>Memory</span><span id="st-mem">...</span></div><div class="meter"><i id="st-mem-bar" style="width:0"></i></div>
       <div class="row"><span>Up time</span><span id="st-up">...</span></div></div>
+    <div class="card"><strong>To-do</strong>
+      <input type="text" id="todo-in" placeholder="Add a task, e.g. Call Sam at 18:30 or in 20m" style="padding:6px">
+      <div id="todo-list"></div></div>
+    <div class="card"><div class="row"><strong>Habits</strong><span id="habit-days" style="font-size:11px;opacity:.6"></span></div>
+      <div id="habit-list"></div>
+      <div class="row"><input type="text" id="habit-in" placeholder="New habit" style="padding:6px"><button class="btn" id="habit-add">Add</button></div></div>
     <div class="card"><div class="row"><strong>Focus</strong><span id="focus-state">Off</span></div>
       <div class="btns"><button class="btn" data-focus="30">30 min</button><button class="btn" data-focus="60">1 hour</button><button class="btn" data-focus="120">2 hours</button><button class="btn" data-focus="0">End</button></div></div>
   </section>
   <section id="tools" class="hidden">
     <div class="card"><div class="row"><strong>Timer</strong><input type="text" id="tm-in" placeholder="5m, 90, 1:30" style="width:110px;padding:6px"></div>
-      <div class="big" id="tm-out">00:00</div><div class="btns"><button class="btn" id="tm-start">Start</button><button class="btn" id="tm-stop">Stop</button><button class="btn" data-min="5">5 min</button><button class="btn" data-min="25">25 min</button></div></div>
+      <div class="big" id="tm-out">00:00</div><div class="btns"><button class="btn" id="tm-start">Start</button><button class="btn" id="tm-stop">Stop</button><button class="btn" data-min="5">5 min</button><button class="btn" data-min="25">25 min</button><button class="btn" id="pomo">Pomodoro</button></div><div id="pomo-state" style="font-size:12px;opacity:.7"></div></div>
     <div class="card"><strong>Stopwatch</strong><div class="big" id="sw-out">00:00.0</div>
       <div class="btns"><button class="btn" id="sw-go">Start</button><button class="btn" id="sw-lap">Lap</button><button class="btn" id="sw-reset">Reset</button></div><div id="laps"></div></div>
     <div class="card"><div class="row"><strong>Volume</strong><span id="vol-val">...</span></div>
@@ -118,6 +136,9 @@
     <div class="card"><strong>Window layouts</strong>
       <div class="row"><input type="text" id="lay-name" placeholder="Layout name" style="padding:6px"><button class="btn" id="lay-save">Save current</button></div>
       <div id="lay-list" class="btns"></div></div>
+    <div class="card"><div class="row"><strong>Clean up</strong><span id="clean-info">...</span></div><div class="btns"><button class="btn" id="clean-scan">Check</button><button class="btn" id="clean-run">Clean temporary files</button></div></div>
+    <div class="card"><strong>Disks</strong><div id="disks"></div></div>
+    <div class="card"><div class="row"><strong>Network</strong><span id="ping-out">Press Test</span></div><div class="btns"><button class="btn" id="ping">Test connection</button><button class="btn" id="quick-note">Quick note</button><button class="btn" id="cheat-open">Shortcuts</button></div></div>
     <div class="card" id="wx-card"><div class="row"><strong>Weather</strong><span id="wx-place"></span></div><div id="wx-out">Turn on weather in Settings.</div></div>
   </section>
   <section id="files" class="hidden">
@@ -137,6 +158,20 @@
     <div class="row"><label>Text</label><input type="color" id="c-text"></div>
     <div class="row"><button class="btn" id="reset">Reset colors</button><span><button class="btn" id="import">Import...</button> <button class="btn" id="export">Export...</button></span></div>
     <div class="row"><span>Accent from wallpaper</span><button class="btn" id="wp-accent">Use wallpaper color</button></div>
+    <div class="row"><span>Theme from a picture</span><button class="btn" id="img-theme">Choose image...</button></div>
+    <h3>Glass</h3>
+    <div id="glass-preview"><div class="pane">Aa Glass preview</div></div>
+    <div class="chips" id="glass-styles"></div>
+    <div class="row"><label for="gl-int">See-through</label><input type="range" id="gl-int" min="0" max="100" step="5"></div>
+    <div class="row"><label for="gl-blur">Blur</label><input type="range" id="gl-blur" min="0" max="40" step="2"></div>
+    <div class="row"><label for="gl-tint">Accent tint</label><input type="range" id="gl-tint" min="0" max="100" step="5"></div>
+    <div class="row"><label for="gl-low">Low power (no blur or moving light)</label><input type="checkbox" id="gl-low"></div>
+    <h3>Effects</h3>
+    <div class="row"><label for="fx-anim">Open and close animations</label><input type="checkbox" id="fx-anim"></div>
+    <div class="row"><label for="fx-acc">Animated accent colour</label><input type="checkbox" id="fx-acc"></div>
+    <div class="row"><label for="fx-snd">Sound effects</label><input type="checkbox" id="fx-snd"></div>
+    <h3>Plugin gallery</h3>
+    <div id="plugins" class="card"></div>
     <h3>Layout</h3>
     <div class="row"><label for="opacity">Opacity</label><input type="range" id="opacity" min="0.2" max="1" step="0.05"></div>
     <div class="row"><label for="align">Taskbar alignment</label><select id="align"><option>center</option><option>left</option></select></div>
@@ -181,6 +216,7 @@
 </div>
 <div id="pinmenu" class="hidden" role="menu"></div>
 <div id="preview" class="hidden"></div>
+<div id="cheat" class="hidden" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div class="box"><div class="row"><strong>Keyboard shortcuts</strong><button class="btn" id="cheat-close">Close</button></div><table id="cheat-table"></table></div></div>
 <div id="tour" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title"><div class="box"><span class="dots" id="tour-dots"></span><h2 id="tour-title"></h2><div id="tour-body"></div>
   <div class="row"><button class="btn" id="tour-skip">Skip</button><span><button class="btn" id="tour-back">Back</button> <button class="btn" id="tour-next">Next</button></span></div></div></div>
 <script src="launcher.js"></script>
@@ -194,5 +230,9 @@
 <script src="menu-extra.js"></script>
 <script src="extras.js"></script>
 <script src="menu-extra2.js"></script>
+<script src="glass.js"></script>
+<script src="life.js"></script>
+<script src="glass-apply.js"></script>
+<script src="menu-extra3.js"></script>
 </body>
 </html>

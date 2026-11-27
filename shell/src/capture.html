@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Quick note</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #box { height: calc(100vh - 2px); box-sizing: border-box; border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  textarea { flex: 1; resize: none; border: 0; border-radius: 8px; padding: 8px; background: rgba(0,0,0,.2); color: inherit; font: inherit; outline: none; }
+  footer { display: flex; justify-content: space-between; font-size: 11px; opacity: .7; }
+</style>
+<link rel="stylesheet" href="glass.css">
+</head>
+<body>
+<div id="box">
+  <textarea id="t" placeholder="Quick note... Enter saves to Notes, Shift+Enter for a new line, Esc closes" maxlength="1000" aria-label="Quick note"></textarea>
+  <footer><span>Saved with the date and time</span><span id="msg"></span></footer>
+</div>
+<script src="glass.js"></script>
+<script src="glass-apply.js"></script>
+<script src="capture.js"></script>
+</body>
+</html>

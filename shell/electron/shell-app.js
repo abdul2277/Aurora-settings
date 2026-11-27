@@ -160,7 +160,7 @@ ipc.handle('launch', async (_e, id) => {
   if (features && features.palette) features.palette.hide();
   const err = await shell.openPath(target);
   if (err) throw new Error(err);
-  applySettings({ ...current, recent: pushRecent(current.recent, id) });
+  applySettings({ ...current, recent: pushRecent(current.recent, id), usage: require('../src/life').recordUsage(current.usage, id, new Date().getHours()) });
   win.hide();
   return true;
 });
@@ -218,6 +218,7 @@ function registerHotkeys() {
   reg('Control+Alt+Space', toggleStartMenu);
   if (current.gameMode) { hotkeyStatus = { registered, failed, gameMode: true }; return; }   // game mode: only the start menu key
   if (features) { paletteKey = features.registerPaletteHotkey(); (paletteKey ? registered : failed).push(paletteKey || 'launcher hotkey'); }
+  if (features) { const ck = features.registerCaptureKey(); (ck ? registered : failed).push(ck || 'quick note hotkey'); }
   if (process.platform === 'win32') {
     for (const [acc, zone] of Object.entries(native.effectiveHotkeys(current.hotkeys))) reg(acc, () => snapForeground(zone));
   }
@@ -276,6 +277,27 @@ function runSmoke() {
         try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-widgets.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
         await win.webContents.executeJavaScript(`document.getElementById('tab-settings').click()`); await wait(300);
         dom.cornerOptions = await win.webContents.executeJavaScript(`document.querySelectorAll('#hc-tl option').length`);
+        // Batches 5 and 6: glass styles, liquid glass applied live, plugins, to-do, capture window.
+        await wait(700);
+        dom.glassChips = await win.webContents.executeJavaScript(`document.querySelectorAll('#glass-styles .chip').length`);
+        dom.plugins = await win.webContents.executeJavaScript(`document.querySelectorAll('#plugins .plug').length`);
+        applySettings({ ...current, glass: { style: 'liquid', intensity: 70, blur: 24, tint: 40, lowPower: false }, usage: { notepad: Array.from({ length: 24 }, () => 3) } });
+        await wait(800);
+        dom.glassFilter = await win.webContents.executeJavaScript(`getComputedStyle(document.documentElement).getPropertyValue('--glass-filter').trim()`);
+        dom.glassSurface = await win.webContents.executeJavaScript(`getComputedStyle(document.getElementById('panel')).backgroundColor`);
+        dom.liquidFilterInPage = await win.webContents.executeJavaScript(`!!document.getElementById('aurora-liquid')`);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-glass.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        await win.webContents.executeJavaScript(`document.getElementById('tab-widgets').click()`); await wait(300);
+        dom.todoAdded = await win.webContents.executeJavaScript(`(async () => { const i = document.getElementById('todo-in'); i.value = 'Smoke task in 30m'; i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); await new Promise(r => setTimeout(r, 700)); return document.getElementById('todo-list').textContent; })()`);
+        await win.webContents.executeJavaScript(`document.getElementById('tab-tools').click()`); await wait(1200);
+        dom.disks = await win.webContents.executeJavaScript(`document.querySelectorAll('#disks .meter').length`);
+        await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`); await wait(900);
+        dom.suggestions = await win.webContents.executeJavaScript(`document.getElementById('suggest-row').textContent`);
+        features.showCapture(); await wait(1500);
+        const cap = ipc.ownedWindows().find((w) => /capture\.html$/.test(w.webContents.getURL()));
+        dom.captureWindow = !!(cap && cap.isVisible());
+        if (cap) { await cap.webContents.executeJavaScript(`(() => { const t = document.getElementById('t'); t.value = 'smoke note'; t.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' })); })()`); await wait(700); }
+        dom.captureSaved = /smoke note/.test(current.notes);
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
       } catch (e) { errors.push('executeJavaScript: ' + e.message); }
       try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* screenshot is optional */ }
@@ -303,12 +325,12 @@ function boot() {
   if (!featuresReady) {   // IPC handlers can only be registered once per process
     featuresReady = true;
     features = require('./features').setup({ SMOKE, ps, getSettings: () => current, applySettings, extensionsDir: () => path.join(dataDir(), 'extensions'),
-    withDialog, showStartMenu, hideMenu: () => win.hide(),
+    withDialog, showStartMenu, hideMenu: () => win.hide(), paletteKey: () => paletteKey,
     menuCommand: (id) => { showStartMenu(); win.webContents.send('menu-command', id); },
     confirm: async ({ title, message, detail, button }) => (await withDialog(() => dialog.showMessageBox({ type: 'question', title, message, detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }))).response === 0 });
     screen.on('display-removed', () => { if (running && win.isVisible()) showStartMenu(); });
   }
-  features.start(); registerHotkeys();
+  features.start(); registerHotkeys(); features.syncGlass();
   running = true;
   if (SMOKE) runSmoke();
 }

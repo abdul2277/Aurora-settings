@@ -42,6 +42,8 @@ async function command(id) {
   const set = (patch) => S.setSettings({ ...settings, ...patch });
   if (kind === 'tab' || kind === 'timer' || kind === 'focus' || kind === 'tour') return S.menuCommand(id);
   if (kind === 'game') return set({ gameMode: !settings.gameMode });
+  if (kind === 'capture') return S.openCapture();
+  if (kind === 'glass') return set({ glass: { ...settings.glass, style: arg } });
   if (kind === 'desktop') return S.desktop(arg);
   if (kind === 'volume') { const v = await S.getVolume(); return v && S.setMute(!v.muted); }
   if (kind === 'system') return S.setThemeMode(arg === 'dark');

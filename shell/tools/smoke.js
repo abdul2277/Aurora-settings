@@ -38,7 +38,16 @@ child.on('exit', () => {
     !(d.calendarCells >= 28) && 'calendar widget empty',
     !(d.memText && /GB/.test(d.memText)) && 'system stats missing',
     !(d.gridCells === 6) && 'grid snap picker missing',
-    !(d.cornerOptions === 6) && 'hot corner options missing'
+    !(d.cornerOptions === 6) && 'hot corner options missing',
+    !(d.glassChips === 8) && 'glass styles missing',
+    !(d.plugins >= 4) && 'plugin gallery empty',
+    d.glassFilter !== 'url(#aurora-liquid)' && 'liquid glass not applied',
+    !d.liquidFilterInPage && 'liquid filter missing',
+    !(d.todoAdded && /Smoke task/.test(d.todoAdded)) && 'to-do not added',
+    !(d.disks > 0) && 'disk usage empty',
+    !(d.suggestions && /Notepad/.test(d.suggestions)) && 'suggestions row empty',
+    !d.captureWindow && 'quick note window did not open',
+    !d.captureSaved && 'quick note not saved'
   ].filter(Boolean);
   if (problems.length) { console.error('smoke: FAIL\n- ' + problems.join('\n- ')); process.exit(1); }
   console.log('smoke: PASS (screenshot: ' + out.replace(/\.json$/, '.png') + ')');

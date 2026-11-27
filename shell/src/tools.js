@@ -69,6 +69,11 @@
       { id: 'game:toggle', title: 'Toggle game mode (pause shell hotkeys)' },
       { id: 'desktop:showdesk', title: 'Show desktop' },
       { id: 'tour:start', title: 'Show the welcome tour' },
+      { id: 'tab:cheat', title: 'Show keyboard shortcuts (cheat sheet)' },
+      { id: 'capture:new', title: 'Quick note' },
+      { id: 'glass:liquid', title: 'Glass: liquid glass' },
+      { id: 'glass:frosted', title: 'Glass: frosted' },
+      { id: 'glass:none', title: 'Glass: off (solid)' },
       ...presets.map((p) => ({ id: 'theme:' + p, title: 'Theme: ' + p }))
     ];
   }

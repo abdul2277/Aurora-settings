@@ -7,6 +7,8 @@ const { sanitizeSnippets } = require('./extensions');
 const { validCity } = require('./services');
 const { checkPath } = require('./files');
 const X = require('./extras');
+const GL = require('./glass');
+const LF = require('./life');
 
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DEFAULTS = {
@@ -14,7 +16,8 @@ const DEFAULTS = {
   hotkeys: {}, clock: { hour24: false, seconds: false, date: true }, monitor: 'cursor',
   dock: { autoHide: false, magnify: true }, notes: '',
   clipboardHistory: false, snippets: [], weather: { enabled: false, city: '', unit: 'c' }, barsOnAllDisplays: false, fileFavorites: [],
-  hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: []
+  hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: [],
+  glass: { ...GL.DEFAULT }, fx: { animations: true, animatedAccent: false, sounds: false }, todos: [], habits: [], usage: {}
 };
 const MAX_NOTES = 4000;
 const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
@@ -30,6 +33,7 @@ function sanitize(raw) {
   const c = r.clock && typeof r.clock === 'object' ? r.clock : {};
   const dk = r.dock && typeof r.dock === 'object' ? r.dock : {};
   const wx = r.weather && typeof r.weather === 'object' ? r.weather : {};
+  const fx = r.fx && typeof r.fx === 'object' ? r.fx : {};
   return {
     theme: isPreset(r.theme) ? r.theme : DEFAULTS.theme,
     custom,
@@ -56,7 +60,12 @@ function sanitize(raw) {
     focusUntil: Number.isSafeInteger(r.focusUntil) && r.focusUntil > 0 ? r.focusUntil : 0,
     gameMode: bool(r.gameMode, false),
     onboarded: bool(r.onboarded, false),
-    paletteHistory: X.sanitizeHistory(r.paletteHistory)
+    paletteHistory: X.sanitizeHistory(r.paletteHistory),
+    glass: GL.sanitizeGlass(r.glass),
+    fx: { animations: bool(fx.animations, true), animatedAccent: bool(fx.animatedAccent, false), sounds: bool(fx.sounds, false) },
+    todos: LF.sanitizeTodos(r.todos),
+    habits: LF.sanitizeHabits(r.habits),
+    usage: LF.sanitizeUsage(r.usage)
   };
 }
 

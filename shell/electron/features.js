@@ -291,17 +291,138 @@ function setup(ctx) {
     return { cpu, memUsed: os.totalmem() - os.freemem(), memTotal: os.totalmem(), uptime: X.formatUptime(os.uptime()), cores: now.length, cpuName: (now[0] && now[0].model || '').trim() };
   });
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); }
-  function start() { createPalette(); loadExtensions(); onSettingsChanged(); }
+  // ---------- Batches 5 and 6 ----------
+  const GL = require('../src/glass');
+  const LF = require('../src/life');
+  const ST = require('../src/system-tools');
+  const acc = require('../src/accent');
+  const { nativeImage } = require('electron');
+
+  // Glass: Windows 11 backdrop material on every shell window (falls back silently elsewhere).
+  function syncGlass() {
+    const m = GL.materialFor(ctx.getSettings().glass);
+    for (const w of ipc.ownedWindows()) { try { if (w.setBackgroundMaterial) w.setBackgroundMaterial(m); } catch (_) { /* unsupported */ } }
+  }
+
+  // To-do reminders: checked every 30 s; focus mode keeps them quiet until it ends.
+  let reminderTimer = null;
+  function checkReminders() {
+    const s = ctx.getSettings(); const now = Date.now();
+    const due = LF.dueReminders(s.todos, now);
+    if (!due.length || X.isFocus(s.focusUntil, now)) return;
+    for (const t of due) if (Notification.isSupported()) new Notification({ title: 'Reminder', body: t.text }).show();
+    const ids = new Set(due.map((t) => t.id));
+    ctx.applySettings({ ...s, todos: s.todos.map((t) => (ids.has(t.id) ? { ...t, notified: true } : t)) });
+  }
+
+  // Quick capture: a small note window on a global key.
+  let capture = null; let captureKey = null;
+  function showCapture() {
+    if (!capture || capture.isDestroyed()) {
+      capture = ipc.own(new BrowserWindow({ width: 460, height: 150, frame: false, transparent: true, show: false, skipTaskbar: true, alwaysOnTop: true, resizable: false, webPreferences: webPrefs }));
+      capture.loadFile(path.join(__dirname, '..', 'src', 'capture.html'));
+      capture.on('blur', () => { if (!SMOKE && capture && !capture.isDestroyed()) capture.hide(); });
+      syncGlass();
+    }
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    capture.setBounds({ x: d.x + Math.round((d.width - 460) / 2), y: d.y + Math.round(d.height * 0.25), width: 460, height: 150 });
+    const go = () => { capture.show(); capture.focus(); capture.webContents.send('capture-shown'); };
+    if (capture.webContents.isLoading()) capture.webContents.once('did-finish-load', go); else go();
+  }
+  function registerCaptureKey() {
+    captureKey = null;
+    for (const k of ['Control+Alt+N', 'Alt+Shift+N']) if (ipc.registerKey(k, showCapture)) { captureKey = k; break; }
+    return captureKey;
+  }
+  ipc.handle('capture:save', (_e, text) => {
+    if (typeof text !== 'string' || !text.trim() || text.length > 1000) throw new Error('Nothing to save');
+    const s = ctx.getSettings();
+    ctx.applySettings({ ...s, notes: LF.appendCapture(s.notes, text) });
+    if (capture && !capture.isDestroyed() && !SMOKE) capture.hide();
+    return true;
+  });
+  ipc.handle('capture:hide', () => { if (capture && !capture.isDestroyed()) capture.hide(); return true; });
+  ipc.handle('capture:open', () => { showCapture(); return true; });
+
+  // Temp cleaner: scan, then delete only after the person confirms. Files in use are skipped.
+  const tempDir = () => require('os').tmpdir();
+  ipc.handle('clean:scan', () => { const r = ST.scanTemp(tempDir(), fs); return { count: r.files.length, bytes: r.bytes, dir: tempDir() }; });
+  ipc.handle('clean:run', async () => {
+    const dir = tempDir(); const r = ST.scanTemp(dir, fs);
+    if (!r.files.length) return { removed: 0, bytes: 0 };
+    const ok = await ctx.confirm({ title: 'Clean temporary files', message: `Delete ${r.files.length} temporary files older than a day?`, detail: `${(r.bytes / 1024 ** 2).toFixed(1)} MB in ${dir}. This cannot be undone. Files in use are skipped.`, button: 'Delete' });
+    if (!ok || SMOKE) return null;
+    let removed = 0; let bytes = 0;
+    for (const f of r.files) {
+      if (!ST.insideDir(f, dir)) continue;
+      try { const size = fs.statSync(f).size; fs.unlinkSync(f); removed++; bytes += size; } catch (_) { /* in use or gone */ }
+    }
+    return { removed, bytes };
+  });
+  ipc.handle('disk:list', () => {
+    const F = require('../src/files');
+    return F.quickAccess(process.env, (p) => { try { fs.accessSync(p); return true; } catch (_) { return false; } })
+      .filter((q) => /^[A-Z]:$/.test(q.name))
+      .map((q) => { let info = null; try { info = ST.diskInfo(fs.statfsSync(q.path)); } catch (_) { /* not ready */ } return { name: q.name, path: q.path, ...info }; })
+      .filter((d) => d.total);
+  });
+  // Network check, only when the person presses the button: times a tiny request three times.
+  ipc.handle('net:ping', async () => {
+    const times = [];
+    for (let i = 0; i < 3; i++) {
+      const t0 = Date.now();
+      try { const r = await net.fetch(ST.PING_URL, { method: 'GET', cache: 'no-store' }); await r.text(); times.push(Date.now() - t0); } catch (_) { /* offline */ }
+    }
+    return { ms: ST.median(times), ok: times.length };
+  });
+
+  // Theme from an image: accent from the picture, dark panels in the same hue.
+  ipc.handle('theme:from-image', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Make a theme from an image', properties: ['openFile'], filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'bmp', 'webp', 'gif'] }] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    const img = nativeImage.createFromPath(r.filePaths[0]);
+    if (img.isEmpty()) throw new Error('That image could not be read');
+    const accent = acc.accentFromBitmap(img.resize({ width: 64 }).toBitmap());
+    if (!accent) throw new Error('That image has no strong colour');
+    const [h] = acc.rgbToHsl(...GL.hexToRgb(accent));
+    const custom = { accent, bg: acc.hslToHex(h, 0.35, 0.06), panel: acc.hslToHex(h, 0.3, 0.12), text: '#eef2ff' };
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, custom });
+    return custom;
+  });
+
+  // Plugin gallery: install a sample JSON extension into the extensions folder.
+  ipc.handle('plugins:list', () => {
+    const dir = ctx.extensionsDir();
+    return ST.PLUGIN_SAMPLES.map((p) => ({ file: p.file, name: p.name, desc: p.desc, commands: p.doc.commands.length, installed: fs.existsSync(path.join(dir, p.file)) }));
+  });
+  ipc.handle('plugins:install', (_e, file) => {
+    const p = ST.PLUGIN_SAMPLES.find((x) => x.file === file); if (!p) throw new Error('Unknown plugin');
+    fs.mkdirSync(ctx.extensionsDir(), { recursive: true });
+    fs.writeFileSync(path.join(ctx.extensionsDir(), p.file), JSON.stringify(p.doc, null, 2));
+    loadExtensions(); return true;
+  });
+  ipc.handle('plugins:remove', (_e, file) => {
+    const p = ST.PLUGIN_SAMPLES.find((x) => x.file === file); if (!p) throw new Error('Unknown plugin');
+    try { fs.unlinkSync(path.join(ctx.extensionsDir(), p.file)); } catch (_) { /* already gone */ }
+    loadExtensions(); return true;
+  });
+  ipc.handle('cheat:get', () => LF.cheatSheet({ launcherKey: ctx.paletteKey && ctx.paletteKey(), captureKey, snap: require('../src/snap-native').effectiveHotkeys(ctx.getSettings().hotkeys) }));
+  ipc.handle('glass:styles', () => GL.styleList());
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); }
+  function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
     if (clipTimer) { clearInterval(clipTimer); clipTimer = null; clips = []; }
     if (cornerTimer) { clearInterval(cornerTimer); cornerTimer = null; }
+    if (reminderTimer) { clearInterval(reminderTimer); reminderTimer = null; }
+    if (capture && !capture.isDestroyed()) capture.destroy();
+    capture = null;
     for (const w of bars.values()) if (!w.isDestroyed()) w.destroy();
     bars.clear();
     if (palette && !palette.isDestroyed()) palette.destroy();
     palette = null;
   }
-  return { start, stop, registerPaletteHotkey, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
+  return { start, stop, registerPaletteHotkey, registerCaptureKey, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
 }
 module.exports = { setup };

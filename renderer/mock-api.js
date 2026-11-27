@@ -250,5 +250,10 @@ if (!window.api) {
     handlers.styleApply = (a) => { window.__styleCalls.push(['apply', a.kind, a.id]); cur[a.kind] = a.id; return { ok: true }; };
     handlers.styleToolAction = (a) => { window.__styleCalls.push([a.action, a.id]); (tools.taskbar.concat(tools.dock)).forEach((t) => { if (t.id === a.id) t.installed = a.action === 'install'; }); return true; };
   }
+  { let mode = 'tray', hk = 'Alt+Space'; window.__autostart = [];
+    handlers.autostartInfo = () => ({ mode, modes: [{ id: 'off', name: 'Do not start', note: 'n' }, { id: 'tray', name: 'Quietly in the tray', note: 'n' }, { id: 'launcher', name: 'Launcher only', note: 'n' }], registered: true, hotkey: hk, launcherReady: true, features: [['Open apps and files', 'Type a few letters.'], ['Timers', 'timer 10 tea']] });
+    handlers.autostartSet = (a) => { window.__autostart.push(['mode', a.mode]); mode = a.mode; return { mode }; };
+    handlers.launcherHotkeySet = (a) => { if (a.reset) { hk = 'Alt+Space'; return { hotkey: hk }; } if (/Ctrl\+Alt\+K/i.test(a.accel)) throw new Error('Ctrl + Alt + K is already used by another app. Nothing was changed.'); if (!/\+/.test(a.accel)) throw new Error('Add Ctrl, Alt, Shift or Win'); hk = a.accel.replace(/ctrl/i, 'Control'); window.__autostart.push(['hotkey', hk]); return { hotkey: hk, warning: null }; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

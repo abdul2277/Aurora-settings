@@ -50,6 +50,14 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   assert.equal(await p.locator(`${DP} [data-tool="opentaskbar"] button:has-text("Install")`).count(), 0, 'link-only tools have no install button'); assert.ok(await p.isVisible(`${DP} >> text=dock position (top, left, right)`));
   await shot(p, 'styles'); await p.close();
 
+  // Auto-start and launcher hotkey
+  p = await open('autostart'); await p.waitForSelector('[data-mode="launcher"]'); assert.ok(await p.isVisible('[data-mode="tray"] >> text=✓'));
+  await p.click('[data-mode="launcher"] button'); await p.waitForSelector('[data-mode="launcher"] >> text=✓'); assert.deepEqual(await p.evaluate(() => window.__autostart), [['mode', 'launcher']]);
+  assert.ok(await p.isVisible('#as-features >> text=Open apps and files'));
+  await p.fill('#as-hotkey-input', 'Ctrl+Alt+K'); await p.click('#as-hotkey button:has-text("Set hotkey")'); await p.waitForSelector('#as-hotkey-out.store-err:has-text("already used by another app")');
+  await p.fill('#as-hotkey-input', 'Ctrl+Shift+Space'); await p.click('#as-hotkey button:has-text("Set hotkey")'); await p.waitForSelector('#as-hotkey-out.store-ok:has-text("Control + Shift + Space")');
+  await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

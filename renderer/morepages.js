@@ -245,4 +245,24 @@
     }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read settings: ' + errText(e))));
   };
   CUSTOM.taskbarstyles = stylePage('taskbar'); CUSTOM.dockstyles = stylePage('dock');
+  /* ---------- Auto-start and launcher ---------- */
+  CUSTOM.autostart = (box) => {
+    box.style.gap = '10px'; box.dataset.page = 'autostart'; box.replaceChildren(el('div', 'muted', 'Reading start-up settings…'));
+    call('autostartInfo').then((d) => {
+      box.replaceChildren(el('div', 'muted', 'Choose what happens when you sign in to Windows.'));
+      d.modes.forEach((m) => {
+        const r = el('div', 'list-row'); r.dataset.mode = m.id; r.style.cursor = 'pointer'; const l = el('div'); l.append(el('div', '', m.name + (d.mode === m.id ? ' ✓' : '')), el('div', 'sub', m.note));
+        const b = B(d.mode === m.id ? 'Selected' : 'Choose', d.mode === m.id ? 'primary' : '', async () => { if (d.mode === m.id) return; try { await guard(() => call('autostartSet', { mode: m.id }), m.name + ' set'); CUSTOM.autostart(box); } catch (_) { /* toast */ } });
+        r.append(l, b); box.append(r);
+      });
+      if (d.registered === false && d.mode !== 'off') box.append(el('div', 'store-err', 'Windows has not registered the start-up entry yet. Open Task Manager > Startup apps and make sure Aurora is not turned off there.'));
+      const hk = el('div', 'card'); hk.id = 'as-hotkey'; hk.style.cssText = 'padding:14px;display:grid;gap:8px'; hk.append(el('b', '', 'Launcher hotkey'));
+      hk.append(el('div', 'sub', d.hotkey ? 'Right now: ' + d.hotkey.split('+').join(' + ') : 'The launcher has no free hotkey right now.'));
+      const inp = el('input', 'filter'); inp.id = 'as-hotkey-input'; inp.placeholder = 'For example Ctrl+Shift+Space'; inp.style.margin = '0'; const out = el('div', 'sub'); out.id = 'as-hotkey-out';
+      const apply = async (reset) => { out.className = 'sub'; out.textContent = 'Checking…'; try { const r = await call('launcherHotkeySet', reset ? { reset: true } : { accel: inp.value }); out.className = 'store-ok'; out.textContent = 'Launcher hotkey is now ' + r.hotkey.split('+').join(' + ') + '.' + (r.warning ? ' ' + r.warning : ''); } catch (e) { out.className = 'store-err'; out.textContent = errText(e); } };
+      const bar = el('div', 'savebar'); bar.append(inp, B('Set hotkey', 'primary', () => apply(false)), B('Back to default', '', () => apply(true))); hk.append(bar, out); box.append(hk);
+      const f = el('div', 'card'); f.id = 'as-features'; f.style.cssText = 'padding:14px;display:grid;gap:6px'; f.append(el('b', '', 'What the launcher can do'));
+      d.features.forEach(([t, w]) => { const r = el('div', 'list-row'); r.append(el('div', '', t), el('div', 'sub', w)); f.append(r); }); box.append(f);
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read start-up settings: ' + errText(e))));
+  };
 }

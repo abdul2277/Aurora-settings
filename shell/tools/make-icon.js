@@ -55,5 +55,10 @@ if (require.main === module) {
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, buildIco([16, 24, 32, 48]));
   console.log('wrote', out);
+  // App icon for the .exe (installers want a 256 px image).
+  const app = path.join(__dirname, '..', 'build', 'icon.ico');
+  fs.mkdirSync(path.dirname(app), { recursive: true });
+  fs.writeFileSync(app, buildIco([16, 24, 32, 48, 64, 128, 256]));
+  console.log('wrote', app);
 }
 module.exports = { buildIco };

@@ -33,7 +33,7 @@ If another app already uses a key, Aurora skips it and shows it in red under Set
 
 ## Where settings live
 
-- Standalone: `%APPDATA%\aurora-shell\settings.json` (plus `extensions\` for launcher plugins).
+- Standalone: `%APPDATA%\Aurora Shell\settings.json` (plus `extensions\` for launcher plugins).
 - Inside Aurora Settings: `%APPDATA%\Aurora Settings\aurora-shell\`.
 - Settings > Backup saves everything to one file and restores it.
 

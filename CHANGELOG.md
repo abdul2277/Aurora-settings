@@ -4,6 +4,7 @@
 Added: Keyboard shortcuts page (Aurora hotkey status, clash finder, "is this combo free?" checker, Windows shortcut cheat sheet), Stability history page (crashes, freezes, blue screens, sudden shutdowns, score), scheduled-task autostarts on the Apps page, Glass styles on the Personalization page, Boot time history (Stability page), and a camera/microphone/location usage report on the Privacy page. All clean-room, with tests.
 Added: Start menu styles, Taskbar styles and Dock styles (on the Start & Taskbar page): presets with live preview that write to Aurora Shell's settings file, plus optional winget installs of Open-Shell, Windhawk, TranslucentTB, Seelen UI and Rainmeter. See THIRD_PARTY_NOTICES.md.
 Added: Auto-start & launcher page (start with Windows in tray or launcher-only mode, set the quick-bar hotkey, list of what the launcher can do).
+Added: Launcher backup and sync (Auto-start & launcher page): save or restore launcher data and Aurora Shell settings as files, or keep them in a folder synced by OneDrive/Dropbox/Syncthing.
 Fixed: changing background settings no longer removes the launcher's and other global hotkeys.
 
 ## 1.39.0

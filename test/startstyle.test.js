@@ -45,7 +45,10 @@ test('taskbar and dock merges leave the colours and unrelated keys alone', () =>
 });
 
 test('settings path and Open-Shell folders', () => {
-  assert.equal(S.shellSettingsPath('C:/Users/me/AppData/Roaming'), path.join('C:/Users/me/AppData/Roaming', 'aurora-shell', 'settings.json'));
+  const R = 'C:/Users/me/AppData/Roaming';
+  assert.equal(S.shellSettingsPath(R, () => false), path.join(R, 'Aurora Shell', 'settings.json'), 'new installs use the product name');
+  assert.equal(S.shellSettingsPath(R, (f) => f.includes('aurora-shell')), path.join(R, 'aurora-shell', 'settings.json'), 'an existing older folder is kept');
+  assert.equal(S.shellSettingsPath(R, () => true), path.join(R, 'Aurora Shell', 'settings.json'), 'product-name folder wins when both exist');
   assert.throws(() => S.shellSettingsPath(''), /per-user/);
   assert.deepEqual(S.openShellDirs({ ProgramFiles: 'P', 'ProgramFiles(x86)': 'Q' }), [path.join('P', 'Open-Shell'), path.join('Q', 'Open-Shell')]); assert.deepEqual(S.openShellDirs(null), []);
 });

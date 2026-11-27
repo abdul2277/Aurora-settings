@@ -255,5 +255,11 @@ if (!window.api) {
     handlers.autostartSet = (a) => { window.__autostart.push(['mode', a.mode]); mode = a.mode; return { mode }; };
     handlers.launcherHotkeySet = (a) => { if (a.reset) { hk = 'Alt+Space'; return { hotkey: hk }; } if (/Ctrl\+Alt\+K/i.test(a.accel)) throw new Error('Ctrl + Alt + K is already used by another app. Nothing was changed.'); if (!/\+/.test(a.accel)) throw new Error('Add Ctrl, Alt, Shift or Win'); hk = a.accel.replace(/ctrl/i, 'Control'); window.__autostart.push(['hotkey', hk]); return { hotkey: hk, warning: null }; };
   }
+  { let folder = '', saved = false; window.__sync = [];
+    handlers.syncInfo = () => ({ folder, files: { shell: { exists: saved, created: new Date().toISOString() }, launcher: { exists: saved, created: new Date().toISOString() } }, shellExists: true, launcher: { quicklinks: 3, snippets: 2, notes: 5, todos: 4 }, names: {} });
+    handlers.syncChooseFolder = () => { folder = 'C:/Users/me/OneDrive/Aurora'; return folder; };
+    handlers.syncSave = (a) => { window.__sync.push(['save', a.what, a.target]); if (a.target === 'folder') saved = true; return { saved: [a.what], where: folder || 'C:/x.json' }; };
+    handlers.syncRestore = (a) => { window.__sync.push(['restore', a.what, a.source]); return { restored: a.what, note: a.what === 'shell' ? 'Restart Aurora Shell to use the restored settings.' : '' }; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

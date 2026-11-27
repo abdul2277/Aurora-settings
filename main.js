@@ -1951,11 +1951,57 @@ Object.assign(handlers, {
     if (!active || (chk && active !== chk.accel)) { if (prev === undefined) delete d.hotkey; else d.hotkey = prev; launcher.registerHotkey(); throw new Error(chk ? `${chk.label} is already used by another app. Nothing was changed.` : 'The default launcher hotkeys (Alt + Space, Ctrl + Alt + Space) are used by another app, so nothing was changed. Type your own hotkey instead.'); }
     launcher._data.flush(); return { hotkey: active, warning: chk && chk.warning };
   },
+  syncInfo: async () => {
+    const LB = require('./lib/launcherbackup'); const SS = require('./lib/startstyle'); const cfgFile = path.join(app.getPath('userData'), 'launcher-sync.json'); let folder = '';
+    try { folder = String(JSON.parse(fs.readFileSync(cfgFile, 'utf8')).folder || ''); } catch (_) { /* none yet */ }
+    const shellFile = SS.shellSettingsPath(app.getPath('appData')); const files = {};
+    for (const k of ['shell', 'launcher']) { const f = folder ? path.join(folder, LB.FILES[k]) : ''; try { const st = fs.statSync(f); let created = ''; try { const j = JSON.parse(fs.readFileSync(f, 'utf8')); created = String(j.created || ''); } catch (_) { /* unreadable */ } files[k] = { exists: true, size: st.size, created, modified: st.mtimeMs }; } catch (_) { files[k] = { exists: false }; } }
+    const d = launcher ? LB.sanitizeLauncherData(launcher._data.get()) : null;
+    return { folder, files, shellExists: fs.existsSync(shellFile), launcher: d ? LB.counts(d) : null, names: LB.FILES };
+  },
+  syncChooseFolder: async () => {
+    const r = await dialog.showOpenDialog({ title: 'Choose a folder to keep your launcher backups in (for example a OneDrive folder)', properties: ['openDirectory', 'createDirectory'] }); if (r.canceled || !r.filePaths[0]) return null;
+    fs.writeFileSync(path.join(app.getPath('userData'), 'launcher-sync.json'), JSON.stringify({ folder: r.filePaths[0] })); return r.filePaths[0];
+  },
+  syncSave: async (a) => {
+    const LB = require('./lib/launcherbackup'); const SS = require('./lib/startstyle'); const what = a && a.what; const target = a && a.target; let out = null;
+    if (!['shell', 'launcher', 'both'].includes(what) || !['folder', 'file'].includes(target)) throw new Error('Unknown backup request');
+    const kinds = what === 'both' ? ['shell', 'launcher'] : [what]; const text = {};
+    for (const k of kinds) {
+      if (k === 'shell') { let s = {}; try { s = JSON.parse(fs.readFileSync(SS.shellSettingsPath(app.getPath('appData')), 'utf8')); } catch (_) { throw new Error('Aurora Shell has not saved any settings on this PC yet'); } text.shell = LB.buildShellBackup(s); }
+      else { if (!launcher) throw new Error('The launcher is not running'); text.launcher = LB.buildLauncherBackup(launcher._data.get()); }
+    }
+    if (target === 'folder') {
+      let folder = ''; try { folder = String(JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'launcher-sync.json'), 'utf8')).folder || ''); } catch (_) { /* none */ }
+      if (!folder || !fs.existsSync(folder)) throw new Error('Choose a backup folder first');
+      for (const k of kinds) { const f = path.join(folder, LB.FILES[k]); fs.writeFileSync(f + '.tmp', text[k]); fs.renameSync(f + '.tmp', f); } out = folder;
+    } else {
+      if (kinds.length !== 1) throw new Error('Choose one thing to save to a file');
+      const k = kinds[0]; const r = await dialog.showSaveDialog({ title: 'Save backup', defaultPath: path.join(app.getPath('documents'), LB.FILES[k]), filters: [{ name: 'Aurora backup', extensions: ['json'] }] }); if (r.canceled || !r.filePath) return null;
+      fs.writeFileSync(r.filePath, text[k]); out = r.filePath;
+    }
+    return { saved: kinds, where: out };
+  },
+  syncRestore: async (a) => {
+    const LB = require('./lib/launcherbackup'); const SS = require('./lib/startstyle'); const k = a && a.what; const source = a && a.source;
+    if (!['shell', 'launcher'].includes(k) || !['folder', 'file'].includes(source)) throw new Error('Unknown restore request'); let file = '';
+    if (source === 'folder') { let folder = ''; try { folder = String(JSON.parse(fs.readFileSync(path.join(app.getPath('userData'), 'launcher-sync.json'), 'utf8')).folder || ''); } catch (_) { /* none */ } if (!folder) throw new Error('Choose a backup folder first'); file = path.join(folder, LB.FILES[k]); if (!fs.existsSync(file)) throw new Error('That folder has no backup of this yet'); }
+    else { const r = await dialog.showOpenDialog({ title: 'Choose a backup file', properties: ['openFile'], filters: [{ name: 'Aurora backup', extensions: ['json'] }] }); if (r.canceled || !r.filePaths[0]) return null; file = r.filePaths[0]; }
+    const text = fs.readFileSync(file, 'utf8');
+    if (k === 'shell') {
+      const b = LB.parseShellBackup(text); const dest = SS.shellSettingsPath(app.getPath('appData')); fs.mkdirSync(path.dirname(dest), { recursive: true });
+      if (fs.existsSync(dest)) fs.copyFileSync(dest, dest + '.before-restore'); fs.writeFileSync(dest + '.tmp', JSON.stringify(b.settings, null, 2)); fs.renameSync(dest + '.tmp', dest); return { restored: 'shell', created: b.created, note: 'Restart Aurora Shell to use the restored settings.' };
+    }
+    if (!launcher) throw new Error('The launcher is not running'); const b = LB.parseLauncherBackup(text); const d = launcher._data.get();
+    try { fs.copyFileSync(path.join(app.getPath('userData'), 'launcher.json'), path.join(app.getPath('userData'), 'launcher.json.before-restore')); } catch (_) { /* nothing saved yet */ }
+    d.quicklinks = b.data.quicklinks; d.snippets = b.data.snippets; d.notes = b.data.notes; d.todos = b.data.todos; if (b.data.hotkey) { d.hotkey = b.data.hotkey; launcher.registerHotkey(); } launcher._data.flush();
+    return { restored: 'launcher', created: b.created, counts: LB.counts(b.data) };
+  },
   bootTimeGet: async () => { const B = require('./lib/boottime'); return B.summarize(await ps(B.script(30), 60000)); },
   privacyUseGet: async () => { const P = require('./lib/privacyuse'); return P.summarize(await ps(P.script, 30000)); }
 });
 
-const PURE_NODE_CALLS = ['autostartInfo', 'autostartSet', 'launcherHotkeySet', 'styleInfo', 'styleApply', 'styleToolAction', 'startStyleInfo', 'startStyleApply', 'openShellLaunch', 'openShellInstall', 'openShellRemove', 'bootTimeGet', 'privacyUseGet', 'hotkeysInfo', 'hotkeyTest', 'btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
+const PURE_NODE_CALLS = ['syncInfo', 'syncChooseFolder', 'syncSave', 'syncRestore', 'autostartInfo', 'autostartSet', 'launcherHotkeySet', 'styleInfo', 'styleApply', 'styleToolAction', 'startStyleInfo', 'startStyleApply', 'openShellLaunch', 'openShellInstall', 'openShellRemove', 'bootTimeGet', 'privacyUseGet', 'hotkeysInfo', 'hotkeyTest', 'btAudioInfo', 'btAudioSetProfile', 'fileLockEncrypt', 'fileLockDecrypt', 'diagReport', 'diagSave', 'diskScan', 'diskRoots', 'diskReveal', 'dupScanPath', 'doctorScan', 'gpuMon', 'pcRate', 'audioStatus', 'audioSet', 'displayGet', 'displaySet', 'displayBest', 'lookGet', 'lookSet', 'tweakList', 'tweakSet', 'tweakReset', 'lookApp', 'stats', 'appVersion', 'widgetList', 'widgetOpen', 'widgetClose', 'widgetSet', 'exportSettings', 'importSettings', 'storeGet', 'storeSet', 'activityGet', 'ruleTest', 'profilesList', 'profileRun', 'guardCapture', 'guardRun', 'watchdogGet', 'organizePlan', 'organizeApply', 'organizeUndo', 'dupScan', 'wifiQr', 'clipGet', 'clipUse', 'clipPin', 'clipDelete', 'clipClear', 'revealFile', 'trashFile', 'openPath', 'padOpen', 'padSave', 'screenSnap', 'clipImage', 'qrMake', 'renamePick', 'renameApply', 'saveBatch', 'updateInfo', 'updateSettings', 'updateCheck', 'updateStatus', 'updateDownload', 'updatePickFile', 'updateUseFound', 'updateApply', 'updateDiscard', 'windowPin', 'windowZoom', 'snapList', 'snapCapture', 'snapDiff', 'snapRestore', 'snapDelete', 'netDns', 'netPort', 'netSsl', 'netHeaders', 'netPublicIp', 'netWol', 'dropStart', 'dropStop', 'dropStatus', 'diskSpeed', 'pdfPick', 'pdfMerge', 'pdfExtract', 'pdfRotate', 'pdfSplitAll', 'zipPick', 'zipMake', 'zipOpen', 'zipUnpack', 'dataExport', 'dataImport', 'addonList', 'addonStage', 'addonInstall', 'addonDiscard', 'addonSetEnabled', 'addonRemove', 'addonExport', 'addonStorage', 'addonClipboard', 'addonNotify', 'addonScreen', 'spacePick', 'spaceScan', 'spaceReveal', 'platformInfo', 'sysinfo', 'drives', 'joinPick', 'joinRun', 'joinReveal', 'utilsPickFile', 'utilsHash', 'utilsPickFolder', 'utilsCompare', 'utilsEmptyScan', 'utilsReveal', 'utilsManifestMake', 'utilsManifestCheck', 'addonLibrary', 'osInfo', 'osStatus', 'osCancel', 'osPartsPick', 'osJoin', 'osVerifyPick', 'osDownload', 'osReveal', 'osOpenSite', 'addonRead'];
 
 
 /* ---------- Desktop widgets: small always-there windows (clock, meters, notes ...) ---------- */

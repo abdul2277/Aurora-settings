@@ -265,4 +265,28 @@
       d.features.forEach(([t, w]) => { const r = el('div', 'list-row'); r.append(el('div', '', t), el('div', 'sub', w)); f.append(r); }); box.append(f);
     }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read start-up settings: ' + errText(e))));
   };
+  /* ---------- Launcher backup and sync ---------- */
+  CUSTOM.launchersync = (box) => {
+    box.style.gap = '10px'; box.dataset.page = 'sync'; box.replaceChildren(el('div', 'muted', 'Reading backup settings…'));
+    const confirmBox = (msg, yes) => new Promise((res) => { const back = el('div', 'ask-back'); const c = el('div', 'sheet'); const bar = el('div', 'savebar'); bar.append(B(yes, 'primary', () => { back.remove(); res(true); }), B('Cancel', '', () => { back.remove(); res(false); })); c.append(el('div', 'label', msg), bar); back.append(c); document.body.append(back); });
+    const NAME = { shell: 'Aurora Shell settings', launcher: 'launcher data (quick links, snippets, notes, to-dos)' };
+    call('syncInfo').then((d) => {
+      box.replaceChildren(el('div', 'muted', 'Save your launcher and Aurora Shell settings to a file, or keep them in a folder that another tool syncs (OneDrive, Dropbox, Syncthing). Use the same folder on your other PCs and restore from it there. Aurora does not upload anything itself.'));
+      const fcard = el('div', 'card'); fcard.id = 'sync-folder'; fcard.style.cssText = 'padding:14px;display:grid;gap:8px'; fcard.append(el('b', '', 'Sync folder'));
+      fcard.append(el('div', 'sub', d.folder ? d.folder : 'No folder chosen yet.'));
+      const fb = el('div', 'savebar'); fb.append(B(d.folder ? 'Change folder…' : 'Choose folder…', d.folder ? '' : 'primary', async () => { try { const f = await call('syncChooseFolder'); if (f) CUSTOM.launchersync(box); } catch (e) { toast(errText(e), true); } }));
+      if (d.folder) fb.append(B('Save both to the folder', 'primary', async () => { try { await guard(() => call('syncSave', { what: 'both', target: 'folder' }), 'Saved to the sync folder'); CUSTOM.launchersync(box); } catch (_) { /* toast */ } })); fcard.append(fb); box.append(fcard);
+      ['launcher', 'shell'].forEach((k) => {
+        const c = el('div', 'card'); c.dataset.kind = k; c.style.cssText = 'padding:14px;display:grid;gap:8px'; c.append(el('b', '', k === 'shell' ? 'Aurora Shell settings' : 'Launcher data'));
+        const info = k === 'launcher' ? (d.launcher ? `On this PC: ${d.launcher.quicklinks} quick links, ${d.launcher.snippets} snippets, ${d.launcher.notes} notes, ${d.launcher.todos} to-dos.` : 'The launcher is not running.') : (d.shellExists ? 'Aurora Shell has saved settings on this PC.' : 'Aurora Shell has not saved settings on this PC yet.');
+        c.append(el('div', 'sub', info)); const fi = d.files[k];
+        if (d.folder) c.append(el('div', 'sub', fi.exists ? `In the folder: saved ${fi.created ? new Date(fi.created).toLocaleString() : new Date(fi.modified).toLocaleString()}.` : 'Nothing in the folder yet.'));
+        const bar = el('div', 'savebar');
+        bar.append(B('Save to a file…', '', async () => { try { const r = await guard(() => call('syncSave', { what: k, target: 'file' })); if (r) toast('Saved to ' + r.where); } catch (_) { /* toast */ } }));
+        bar.append(B('Restore from a file…', '', async () => { if (!(await confirmBox(`Replace your ${NAME[k]} with a backup file? A copy of what you have now is kept (.before-restore).`, 'Choose file'))) return; try { const r = await guard(() => call('syncRestore', { what: k, source: 'file' })); if (r) { toast('Restored. ' + (r.note || '')); CUSTOM.launchersync(box); } } catch (_) { /* toast */ } }));
+        if (d.folder && fi.exists) bar.append(B('Restore from the folder', '', async () => { if (!(await confirmBox(`Replace your ${NAME[k]} with the copy in the sync folder? A copy of what you have now is kept (.before-restore).`, 'Restore'))) return; try { const r = await guard(() => call('syncRestore', { what: k, source: 'folder' })); if (r) { toast('Restored. ' + (r.note || '')); CUSTOM.launchersync(box); } } catch (_) { /* toast */ } }));
+        c.append(bar); box.append(c);
+      });
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read backup settings: ' + errText(e))));
+  };
 }

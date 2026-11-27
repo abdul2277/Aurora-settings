@@ -58,6 +58,14 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   await p.fill('#as-hotkey-input', 'Ctrl+Shift+Space'); await p.click('#as-hotkey button:has-text("Set hotkey")'); await p.waitForSelector('#as-hotkey-out.store-ok:has-text("Control + Shift + Space")');
   await p.close();
 
+  // Launcher backup and sync
+  p = await open('autostart', 'launchersync'); await p.waitForSelector('[data-page="sync"] #sync-folder'); assert.ok(await p.isVisible('text=No folder chosen yet.')); assert.equal(await p.locator('[data-page="sync"] button:has-text("Restore from the folder")').count(), 0);
+  await p.click('#sync-folder button:has-text("Choose folder")'); await p.waitForSelector('#sync-folder >> text=OneDrive/Aurora'); await p.click('#sync-folder button:has-text("Save both to the folder")'); await p.waitForSelector('[data-kind="launcher"] button:has-text("Restore from the folder")');
+  assert.ok(await p.isVisible('text=On this PC: 3 quick links, 2 snippets, 5 notes, 4 to-dos.'));
+  await p.click('[data-kind="shell"] button:has-text("Restore from the folder")'); await p.click('.ask-back button:has-text("Cancel")'); assert.ok(!(await p.evaluate(() => window.__sync)).some((c) => c[0] === 'restore'), 'cancel restores nothing');
+  await p.click('[data-kind="shell"] button:has-text("Restore from the folder")'); await p.click('.ask-back button.primary'); await p.waitForSelector('#toast:has-text("Restart Aurora Shell")');
+  assert.deepEqual(await p.evaluate(() => window.__sync), [['save', 'both', 'folder'], ['restore', 'shell', 'folder']]); await shot(p, 'sync'); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

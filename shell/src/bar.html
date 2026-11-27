@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Aurora Bar</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 13px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #bar { height: 100%; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 4px 8px; background: var(--panel, #121a33); border-top: 1px solid var(--accent, #38e1d6); }
+  #start { background: var(--accent, #38e1d6); color: var(--bg, #04131a); border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; font-weight: 600; }
+  #items { flex: 1; display: flex; gap: 6px; overflow-x: auto; min-width: 0; }
+  .tbitem { flex-shrink: 0; padding: 6px 10px; border-radius: 8px; background: var(--bg, #0b1020); cursor: pointer; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #clock { font-variant-numeric: tabular-nums; padding: 0 8px; }
+</style>
+</head>
+<body>
+<div id="bar"><button id="start" title="Start menu">Aurora</button><div id="items"></div><span id="clock"></span></div>
+<script src="clock.js"></script>
+<script src="bar.js"></script>
+</body>
+</html>

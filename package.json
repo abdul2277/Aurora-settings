@@ -9,6 +9,7 @@
     "build:linux": "electron-builder --linux AppImage",
     "build:mac": "electron-builder --mac zip",
     "test": "node --test \"test/*.test.js\"",
+    "test:shell": "node --test \"shell/test/*.test.js\"",
     "test:ui": "node test/ui-store.js && node test/ui-pages.js && node test/ui-addons.js && node test/ui-drop.js",
     "test:e2e": "xvfb-run -a node test/e2e-smoke.js"
   },
@@ -24,6 +25,11 @@
       "preload.js",
       "lib/**/*",
       "renderer/**/*",
+      "shell/electron/**/*",
+      "shell/src/**/*",
+      "shell/assets/**/*",
+      "shell/LICENSE",
+      "shell/THIRD_PARTY_NOTICES.md",
       "build/icon.png"
     ],
     "win": {

@@ -1,0 +1,74 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { KEYS, isHex, isPreset } = require('./theme');
+const { sanitizeHotkeys } = require('./snap-native');
+const { sanitizeSnippets } = require('./extensions');
+const { validCity } = require('./services');
+const { checkPath } = require('./files');
+const X = require('./extras');
+
+const ID = /^[a-z0-9_-]{1,40}$/i;
+const DEFAULTS = {
+  theme: 'aurora', custom: {}, opacity: 0.85, alignment: 'center', pins: [], recent: [],
+  hotkeys: {}, clock: { hour24: false, seconds: false, date: true }, monitor: 'cursor',
+  dock: { autoHide: false, magnify: true }, notes: '',
+  clipboardHistory: false, snippets: [], weather: { enabled: false, city: '', unit: 'c' }, barsOnAllDisplays: false, fileFavorites: [],
+  hotCorners: { tl: 'none', tr: 'none', bl: 'none', br: 'none' }, layouts: {}, focusUntil: 0, gameMode: false, onboarded: false, paletteHistory: []
+};
+const MAX_NOTES = 4000;
+const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
+const bool = (v, d) => (typeof v === 'boolean' ? v : d);
+
+function sanitize(raw) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const custom = {};
+  if (r.custom && typeof r.custom === 'object') {
+    for (const k of KEYS) if (isHex(r.custom[k])) custom[k] = r.custom[k];
+  }
+  const op = Number(r.opacity);
+  const c = r.clock && typeof r.clock === 'object' ? r.clock : {};
+  const dk = r.dock && typeof r.dock === 'object' ? r.dock : {};
+  const wx = r.weather && typeof r.weather === 'object' ? r.weather : {};
+  return {
+    theme: isPreset(r.theme) ? r.theme : DEFAULTS.theme,
+    custom,
+    opacity: Number.isFinite(op) ? Math.min(1, Math.max(0.2, op)) : DEFAULTS.opacity,
+    alignment: r.alignment === 'left' ? 'left' : 'center',
+    pins: ids(r.pins, 24),
+    recent: ids(r.recent, 10),
+    hotkeys: sanitizeHotkeys(r.hotkeys),
+    clock: { hour24: bool(c.hour24, false), seconds: bool(c.seconds, false), date: bool(c.date, true) },
+    monitor: r.monitor === 'primary' ? 'primary' : 'cursor',
+    dock: { autoHide: bool(dk.autoHide, false), magnify: bool(dk.magnify, true) },
+    notes: typeof r.notes === 'string' ? r.notes.slice(0, MAX_NOTES) : '',
+    clipboardHistory: bool(r.clipboardHistory, false),
+    snippets: sanitizeSnippets(r.snippets),
+    weather: {
+      enabled: bool(wx.enabled, false),
+      city: typeof wx.city === 'string' && validCity(wx.city) ? wx.city.trim() : '',
+      unit: wx.unit === 'f' ? 'f' : 'c'
+    },
+    barsOnAllDisplays: bool(r.barsOnAllDisplays, false),
+    fileFavorites: Array.isArray(r.fileFavorites) ? [...new Set(r.fileFavorites.map(checkPath).filter(Boolean))].slice(0, 20) : [],
+    hotCorners: X.sanitizeCorners(r.hotCorners),
+    layouts: X.sanitizeLayouts(r.layouts),
+    focusUntil: Number.isSafeInteger(r.focusUntil) && r.focusUntil > 0 ? r.focusUntil : 0,
+    gameMode: bool(r.gameMode, false),
+    onboarded: bool(r.onboarded, false),
+    paletteHistory: X.sanitizeHistory(r.paletteHistory)
+  };
+}
+
+function load(file, fsImpl = fs) {
+  try { return sanitize(JSON.parse(fsImpl.readFileSync(file, 'utf8'))); } catch (_) { return sanitize({}); }
+}
+function save(file, settings, fsImpl = fs) {
+  const clean = sanitize(settings);
+  fsImpl.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = file + '.tmp';
+  fsImpl.writeFileSync(tmp, JSON.stringify(clean, null, 2));
+  fsImpl.renameSync(tmp, file);
+  return clean;
+}
+module.exports = { DEFAULTS, MAX_NOTES, sanitize, load, save };

@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
+<title>Aurora Shell</title>
+<style>
+  body { margin: 0; font: 14px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #panel { background: var(--panel, #121a33); border-radius: 14px; padding: 12px; height: calc(100vh - 24px); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; }
+  nav { display: flex; gap: 6px; }
+  nav button, .btn { background: var(--bg, #0b1020); color: inherit; border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+  nav button.on { background: var(--accent, #38e1d6); color: var(--bg, #04131a); }
+  input[type=text] { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 8px; border: 0; background: var(--bg, #0b1020); color: inherit; }
+  section { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: auto; }
+  .bar { display: flex; gap: 6px; align-items: center; }
+  ul { padding: 0; margin: 0; flex: 1; overflow: auto; }
+  li { list-style: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; }
+  li.head { cursor: default; opacity: .6; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 10px 10px 4px; }
+  li.sel { background: var(--accent, #38e1d6); color: var(--bg, #04131a); }
+  .pin { opacity: .7; }
+  #power { display: flex; gap: 6px; justify-content: flex-end; }
+  #power button { font-size: 12px; padding: 5px 10px; }
+  #dock, #taskbar { display: flex; gap: 8px; padding: 8px; background: var(--bg, #0b1020); border-radius: 12px; min-height: 36px; align-items: center; }
+  #dock.left, #taskbar.left { justify-content: flex-start; } #dock.center, #taskbar.center { justify-content: center; }
+  #dock.off { display: none; }
+  .dockitem, .tbitem { padding: 6px 12px; border-radius: 8px; background: var(--panel, #121a33); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 140px; }
+  .dockitem { cursor: grab; } .dockitem.over { outline: 2px solid var(--accent, #38e1d6); }
+  .tbitem .n { margin-left: 6px; font-size: 11px; opacity: .7; }
+  #tbrow { display: flex; gap: 8px; align-items: stretch; }
+  #taskbar { flex: 1; min-width: 0; overflow-x: auto; }
+  #taskbar.center { justify-content: safe center; }
+  .tbitem { flex-shrink: 0; }
+  #dock:empty::before { content: 'Pin apps here with Ctrl+P'; opacity: .5; font-size: 12px; margin: auto; }
+  ::-webkit-scrollbar { width: 8px; height: 6px; } ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--accent, #38e1d6); border-radius: 4px; opacity: .5; }
+  #clock { background: var(--bg, #0b1020); border-radius: 12px; padding: 4px 12px; display: flex; flex-direction: column; justify-content: center; align-items: flex-end; font-variant-numeric: tabular-nums; min-width: 72px; }
+  #clock .d { font-size: 11px; opacity: .7; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0; }
+  h3 { margin: 10px 0 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; opacity: .6; }
+  select, input[type=range] { background: var(--bg, #0b1020); color: inherit; border: 0; border-radius: 6px; padding: 4px; }
+  input[type=color] { border: 0; background: none; width: 36px; height: 24px; }
+  .hk { display: grid; grid-template-columns: 1fr 150px; gap: 6px; align-items: center; font-size: 13px; }
+  .hk code { font-size: 12px; } .hk.failed code { color: #f87171; }
+  #hk-add { display: grid; grid-template-columns: 1fr 150px auto; gap: 6px; }
+  #hk-add input { padding: 6px; }
+  #msg { font-size: 12px; min-height: 1em; opacity: .8; }
+  li .kind { font-size: 11px; opacity: .6; }
+  li.calc { font-size: 18px; font-variant-numeric: tabular-nums; }
+  #notes-text { flex: 1; min-height: 200px; resize: none; border: 0; border-radius: 8px; padding: 10px; background: var(--bg, #0b1020); color: inherit; font: 14px/1.5 system-ui, sans-serif; }
+  #dock { transition: transform .2s ease, opacity .2s ease; }
+  #dock.autohide.away { transform: translateY(70%); opacity: .25; }
+  .dockitem { transition: transform .08s linear; transform-origin: bottom center; }
+  .tbitem { position: relative; }
+  .tbitem .badge { position: absolute; top: 2px; right: 2px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 8px; background: #ef4444; color: #fff; font-size: 10px; line-height: 16px; text-align: center; }
+  #status { background: var(--bg, #0b1020); border-radius: 12px; padding: 4px 10px; display: flex; flex-direction: column; justify-content: center; font-size: 11px; gap: 2px; white-space: nowrap; }
+  #status .low { color: #f87171; }
+  #pinmenu { position: fixed; z-index: 10; background: var(--panel, #121a33); border: 1px solid var(--accent, #38e1d6); border-radius: 8px; padding: 4px; min-width: 150px; }
+  #pinmenu button { display: block; width: 100%; text-align: left; background: none; color: inherit; border: 0; padding: 6px 10px; border-radius: 6px; cursor: pointer; }
+  #pinmenu button:hover:not(:disabled) { background: var(--bg, #0b1020); } #pinmenu button:disabled { opacity: .4; cursor: default; }
+  nav { flex-wrap: wrap; }
+  input[type=range], input[type=checkbox] { accent-color: var(--accent, #38e1d6); }
+  .cal { width: 100%; border-collapse: collapse; font-size: 12px; text-align: center; } .cal th { opacity: .6; font-weight: 500; } .cal td { padding: 3px; border-radius: 6px; } .cal td.today { background: var(--accent, #38e1d6); color: var(--bg, #04131a); font-weight: 700; }
+  .meter { height: 6px; background: var(--panel, #121a33); border-radius: 3px; overflow: hidden; } .meter i { display: block; height: 100%; background: var(--accent, #38e1d6); }
+  .grid-pick { display: grid; gap: 3px; height: 90px; } .grid-pick button { background: var(--panel, #121a33); border: 1px solid color-mix(in srgb, var(--text, #fff) 15%, transparent); border-radius: 4px; cursor: pointer; } .grid-pick button:hover { background: var(--accent, #38e1d6); }
+  #tour { position: fixed; inset: 0 0 24px 0; z-index: 50; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center; border-radius: 14px; }
+  #tour .box { background: var(--panel, #121a33); border: 1px solid var(--accent, #38e1d6); border-radius: 14px; padding: 18px; width: 80%; display: flex; flex-direction: column; gap: 10px; }
+  #tour h2 { margin: 0; font-size: 18px; } #tour .dots { opacity: .6; font-size: 12px; }
+  .focus-on #taskbar .badge { display: none; }
+  .card { background: var(--bg, #0b1020); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .big { font-size: 28px; font-variant-numeric: tabular-nums; text-align: center; }
+  .btns { display: flex; gap: 6px; flex-wrap: wrap; } .card .btns .btn { background: var(--panel, #121a33); }
+  #laps { font-size: 12px; opacity: .7; max-height: 60px; overflow: auto; }
+  #files-path { display: flex; gap: 2px; flex-wrap: wrap; font-size: 12px; } #files-path button { background: none; border: 0; color: inherit; cursor: pointer; padding: 2px 4px; border-radius: 4px; } #files-path button:hover { background: var(--bg, #0b1020); }
+  #files-main { display: grid; grid-template-columns: 120px 1fr; gap: 8px; flex: 1; min-height: 120px; }
+  #files-side { overflow: auto; font-size: 12px; display: flex; flex-direction: column; gap: 2px; } #files-side button { text-align: left; background: none; border: 0; color: inherit; padding: 5px 6px; border-radius: 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } #files-side button:hover { background: var(--bg, #0b1020); }
+  #files-list li { padding: 5px 8px; font-size: 13px; } #files-list li .pin { font-size: 11px; }
+  #files-prev { max-height: 140px; overflow: auto; font-size: 11px; white-space: pre-wrap; background: var(--bg, #0b1020); border-radius: 8px; padding: 6px; }
+  #files-prev img { max-width: 100%; max-height: 130px; display: block; margin: auto; }
+  #preview { position: fixed; z-index: 20; pointer-events: none; background: var(--panel, #121a33); border: 1px solid var(--accent, #38e1d6); border-radius: 8px; padding: 4px; }
+  #preview img { display: block; max-width: 240px; max-height: 150px; } #preview div { font-size: 11px; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  textarea.small { width: 100%; box-sizing: border-box; min-height: 70px; border: 0; border-radius: 8px; padding: 6px; background: var(--bg, #0b1020); color: inherit; font: 12px ui-monospace, monospace; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="panel">
+  <nav><button id="tab-apps" class="on">Apps</button><button id="tab-notes">Notes</button><button id="tab-widgets">Widgets</button><button id="tab-tools">Tools</button><button id="tab-files">Files</button><button id="tab-settings">Settings</button></nav>
+  <section id="apps">
+    <input type="text" id="q" placeholder="Search apps, files, settings, or type 2+2" autofocus>
+    <div class="bar"><label for="view">Show</label><select id="view"><option value="all">All apps</option><option value="recent">Recent</option></select></div>
+    <ul id="list"></ul>
+    <div id="power" aria-label="Power"></div>
+  </section>
+  <section id="notes" class="hidden">
+    <textarea id="notes-text" placeholder="Quick notes. Saved automatically." maxlength="4000" spellcheck="true"></textarea>
+    <div class="row"><span id="notes-count"></span><button class="btn" id="notes-clear">Clear</button></div>
+  </section>
+  <section id="widgets" class="hidden">
+    <div class="card"><div class="big" id="w-time"></div><div style="text-align:center;opacity:.7" id="w-date"></div></div>
+    <div class="card"><div class="row"><button class="btn" id="cal-prev">&lsaquo;</button><strong id="cal-title"></strong><button class="btn" id="cal-next">&rsaquo;</button></div><table class="cal" id="cal"></table></div>
+    <div class="card"><strong>System</strong>
+      <div class="row"><span>CPU</span><span id="st-cpu">...</span></div><div class="meter"><i id="st-cpu-bar" style="width:0"></i></div>
+      <div class="row"><span>Memory</span><span id="st-mem">...</span></div><div class="meter"><i id="st-mem-bar" style="width:0"></i></div>
+      <div class="row"><span>Up time</span><span id="st-up">...</span></div></div>
+    <div class="card"><div class="row"><strong>Focus</strong><span id="focus-state">Off</span></div>
+      <div class="btns"><button class="btn" data-focus="30">30 min</button><button class="btn" data-focus="60">1 hour</button><button class="btn" data-focus="120">2 hours</button><button class="btn" data-focus="0">End</button></div></div>
+  </section>
+  <section id="tools" class="hidden">
+    <div class="card"><div class="row"><strong>Timer</strong><input type="text" id="tm-in" placeholder="5m, 90, 1:30" style="width:110px;padding:6px"></div>
+      <div class="big" id="tm-out">00:00</div><div class="btns"><button class="btn" id="tm-start">Start</button><button class="btn" id="tm-stop">Stop</button><button class="btn" data-min="5">5 min</button><button class="btn" data-min="25">25 min</button></div></div>
+    <div class="card"><strong>Stopwatch</strong><div class="big" id="sw-out">00:00.0</div>
+      <div class="btns"><button class="btn" id="sw-go">Start</button><button class="btn" id="sw-lap">Lap</button><button class="btn" id="sw-reset">Reset</button></div><div id="laps"></div></div>
+    <div class="card"><div class="row"><strong>Volume</strong><span id="vol-val">...</span></div>
+      <div class="row"><input type="range" id="vol" min="0" max="100" step="1" style="flex:1"><button class="btn" id="vol-mute">Mute</button></div></div>
+    <div class="card"><strong>Desktops and screen</strong><div class="btns"><button class="btn" data-desk="prev">Previous</button><button class="btn" data-desk="next">Next</button><button class="btn" data-desk="new">New</button><button class="btn" data-desk="view">Task view</button><button class="btn" data-desk="snip">Screenshot</button><button class="btn" id="open-launcher">Launcher</button></div></div>
+    <div class="card"><div class="row"><strong>Grid snap</strong><span><select id="grid-size"><option value="2x2">2 x 2</option><option value="3x2" selected>3 x 2</option><option value="4x2">4 x 2</option><option value="3x3">3 x 3</option></select></span></div>
+      <div class="grid-pick" id="grid-pick"></div><div style="font-size:11px;opacity:.6">Click a cell: the window you were using moves there.</div></div>
+    <div class="card"><strong>Window layouts</strong>
+      <div class="row"><input type="text" id="lay-name" placeholder="Layout name" style="padding:6px"><button class="btn" id="lay-save">Save current</button></div>
+      <div id="lay-list" class="btns"></div></div>
+    <div class="card" id="wx-card"><div class="row"><strong>Weather</strong><span id="wx-place"></span></div><div id="wx-out">Turn on weather in Settings.</div></div>
+  </section>
+  <section id="files" class="hidden">
+    <div class="bar"><button class="btn" id="files-up" title="Up">Up</button><input type="text" id="files-q" placeholder="Search in this folder" style="padding:6px"><button class="btn" id="files-new">New folder</button></div>
+    <div id="files-path"></div>
+    <div id="files-main"><div id="files-side"></div><ul id="files-list"></ul></div>
+    <div class="btns" id="files-actions"><button class="btn" data-fa="open">Open</button><button class="btn" data-fa="reveal">Show in Explorer</button><button class="btn" data-fa="rename">Rename</button><button class="btn" data-fa="copy">Copy</button><button class="btn" data-fa="cut">Cut</button><button class="btn" data-fa="paste">Paste</button><button class="btn" data-fa="fav">Favorite</button><button class="btn" data-fa="trash">Delete</button></div>
+    <div id="files-prev" class="hidden"></div>
+    <input type="text" id="files-name" class="hidden" placeholder="Name, then Enter" style="padding:6px">
+  </section>
+  <section id="settings" class="hidden">
+    <h3>Theme</h3>
+    <div class="row"><label for="theme">Preset</label><select id="theme"></select></div>
+    <div class="row"><label>Accent</label><input type="color" id="c-accent"></div>
+    <div class="row"><label>Background</label><input type="color" id="c-bg"></div>
+    <div class="row"><label>Panel</label><input type="color" id="c-panel"></div>
+    <div class="row"><label>Text</label><input type="color" id="c-text"></div>
+    <div class="row"><button class="btn" id="reset">Reset colors</button><span><button class="btn" id="import">Import...</button> <button class="btn" id="export">Export...</button></span></div>
+    <div class="row"><span>Accent from wallpaper</span><button class="btn" id="wp-accent">Use wallpaper color</button></div>
+    <h3>Layout</h3>
+    <div class="row"><label for="opacity">Opacity</label><input type="range" id="opacity" min="0.2" max="1" step="0.05"></div>
+    <div class="row"><label for="align">Taskbar alignment</label><select id="align"><option>center</option><option>left</option></select></div>
+    <div class="row"><label for="monitor">Open start menu on</label><select id="monitor"><option value="cursor">Display under cursor</option><option value="primary">Primary display</option></select></div>
+    <div class="row"><span>Displays</span><span id="displays"></span></div>
+    <h3>Dock</h3>
+    <div class="row"><label for="dk-hide">Auto-hide dock</label><input type="checkbox" id="dk-hide"></div>
+    <div class="row"><label for="dk-mag">Magnify icons on hover</label><input type="checkbox" id="dk-mag"></div>
+    <h3>Launcher</h3>
+    <div class="row"><span>Hotkey</span><span id="ln-key">...</span></div>
+    <div class="row"><label for="clip-on">Clipboard history (kept in memory only)</label><input type="checkbox" id="clip-on"></div>
+    <div class="row"><span>Extensions (JSON)</span><span><button class="btn" id="ext-folder">Open folder</button> <button class="btn" id="ext-reload">Reload</button></span></div>
+    <div id="ext-info" style="font-size:12px;opacity:.7"></div>
+    <label for="snips" style="font-size:13px">Snippets, one per line: keyword = text ({date}, {time}, {query} work)</label>
+    <textarea id="snips" class="small" spellcheck="false"></textarea>
+    <h3>Weather</h3>
+    <div class="row"><label for="wx-on">Show weather (sends the city name to open-meteo.com)</label><input type="checkbox" id="wx-on"></div>
+    <div class="row"><input type="text" id="wx-city" placeholder="City" style="padding:6px"><select id="wx-unit"><option value="c">&deg;C</option><option value="f">&deg;F</option></select></div>
+    <h3>Displays</h3>
+    <div class="row"><label for="bars-on">Taskbar on every other display</label><input type="checkbox" id="bars-on"></div>
+    <h3>Hot corners</h3>
+    <div class="row"><label for="hc-tl">Top left</label><select id="hc-tl" class="hc"></select></div>
+    <div class="row"><label for="hc-tr">Top right</label><select id="hc-tr" class="hc"></select></div>
+    <div class="row"><label for="hc-bl">Bottom left</label><select id="hc-bl" class="hc"></select></div>
+    <div class="row"><label for="hc-br">Bottom right</label><select id="hc-br" class="hc"></select></div>
+    <h3>Modes</h3>
+    <div class="row"><label for="game-on">Game mode (pause shell hotkeys and hot corners)</label><input type="checkbox" id="game-on"></div>
+    <h3>Backup</h3>
+    <div class="row"><span>All settings, notes, pins and snippets</span><span><button class="btn" id="bk-export">Back up...</button> <button class="btn" id="bk-import">Restore...</button></span></div>
+    <div class="row"><span>Welcome tour</span><button class="btn" id="tour-again">Show again</button></div>
+    <h3>Clock</h3>
+    <div class="row"><label for="ck-24">24-hour time</label><input type="checkbox" id="ck-24"></div>
+    <div class="row"><label for="ck-sec">Show seconds</label><input type="checkbox" id="ck-sec"></div>
+    <div class="row"><label for="ck-date">Show date</label><input type="checkbox" id="ck-date"></div>
+    <h3>Snap hotkeys</h3>
+    <div id="hotkeys"></div>
+    <div id="hk-add"><input type="text" id="hk-acc" placeholder="e.g. Ctrl+Alt+1"><select id="hk-zone"></select><button class="btn" id="hk-btn">Add</button></div>
+    <div id="msg" role="status"></div>
+  </section>
+  <div id="dock" class="center" aria-label="Dock"></div>
+  <div id="tbrow"><div id="taskbar" class="center" aria-label="Open windows"></div><div id="status" aria-label="System status"></div><div id="clock" aria-label="Clock"><span class="t"></span><span class="d"></span></div></div>
+</div>
+<div id="pinmenu" class="hidden" role="menu"></div>
+<div id="preview" class="hidden"></div>
+<div id="tour" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title"><div class="box"><span class="dots" id="tour-dots"></span><h2 id="tour-title"></h2><div id="tour-body"></div>
+  <div class="row"><button class="btn" id="tour-skip">Skip</button><span><button class="btn" id="tour-back">Back</button> <button class="btn" id="tour-next">Next</button></span></div></div></div>
+<script src="launcher.js"></script>
+<script src="recent.js"></script>
+<script src="clock.js"></script>
+<script src="calc.js"></script>
+<script src="settings-links.js"></script>
+<script src="dock.js"></script>
+<script src="tools.js"></script>
+<script src="renderer.js"></script>
+<script src="menu-extra.js"></script>
+<script src="extras.js"></script>
+<script src="menu-extra2.js"></script>
+</body>
+</html>

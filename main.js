@@ -1910,6 +1910,19 @@ Object.assign(handlers, {
 });
 const widgetRestore = () => { try { const cf = widgetCfg(); for (const k of Object.keys(WIDGETS)) if (cf[k] && cf[k].open) widgetOpenWin(k); } catch (e) { logError(e); } };
 
+/* ---------- Aurora Shell: start menu, dock, taskbar and launcher (shell/ folder, MIT) ---------- */
+// The shell runs in this process. Its IPC channels are prefixed ("aurora-shell:"), it only touches its own
+// windows and hotkeys, and its settings live in their own folder, so it cannot disturb Aurora Settings.
+let auroraShell = null;
+const shellModule = () => (auroraShell = auroraShell || require('./shell/electron/shell-app'));
+Object.assign(handlers, {
+  shellStart: async () => shellModule().start({ embedded: true, dataDir: path.join(app.getPath('userData'), 'aurora-shell') }),
+  shellStop: async () => (auroraShell ? auroraShell.stop() : { running: false }),
+  shellStatus: async () => (auroraShell ? auroraShell.status() : { running: false }),
+  shellOpenMenu: async () => ({ ok: auroraShell ? auroraShell.openStartMenu() : false }),
+  shellOpenLauncher: async () => ({ ok: auroraShell ? auroraShell.openLauncher() : false })
+});
+
 ipcMain.handle('call', async (_e, name, args) => {
   // Own properties only: names like "constructor" or "__proto__" must never resolve to built-in functions.
   const h = typeof name === 'string' && Object.prototype.hasOwnProperty.call(handlers, name) ? handlers[name] : null;

@@ -1,0 +1,45 @@
+'use strict';
+// Real-Electron smoke test: launches the shell with isolated settings, loads the UI,
+// checks the DOM and IPC wiring, writes a JSON report and exits. No apps or power actions run.
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const electron = require('electron');            // path to the Electron binary
+const out = path.join(os.tmpdir(), `aurora-smoke-${process.pid}.json`);
+const child = spawn(electron, ['.'], { cwd: path.join(__dirname, '..'), env: { ...process.env, AURORA_SMOKE: out }, stdio: 'inherit' });
+const timer = setTimeout(() => { console.error('smoke: timed out after 90s'); child.kill(); process.exit(1); }, 90000);
+child.on('exit', () => {
+  clearTimeout(timer);
+  if (!fs.existsSync(out)) { console.error('smoke: no report written'); process.exit(1); }
+  const r = JSON.parse(fs.readFileSync(out, 'utf8'));
+  console.log(JSON.stringify(r, null, 2));
+  const d = r.dom || {};
+  const problems = [
+    ...r.errors,
+    d.bridge !== 'object' && 'preload bridge missing',
+    !(d.apps > 0) && 'start menu list is empty',
+    !(d.presets >= 9) && 'theme presets missing',
+    d.power !== 5 && 'power buttons missing',
+    !d.clock && 'clock is empty',
+    !(d.hotkeyRows > 0) && 'hotkey list is empty',
+    !(d.calc && /^= 14/.test(d.calc[0])) && 'calculator did not answer 2+3*4',
+    !(d.settingsSearch && d.settingsSearch.some((t) => /Bluetooth/.test(t))) && 'settings search found nothing for "bluetooth"',
+    !d.status && 'status area is empty',
+    !d.notesTab && 'notes tab missing',
+    !(r.launcher && r.launcher.calc && /= 14/.test(r.launcher.calc[0])) && 'launcher calculator failed',
+    !(r.launcher && r.launcher.convert && /6\.21/.test(r.launcher.convert[0])) && 'launcher converter failed',
+    !(r.launcher && r.launcher.command && /dark mode/i.test(r.launcher.command[0])) && 'launcher commands failed',
+    !(r.launcher && r.launcher.app && /Notepad/.test(r.launcher.app[0])) && 'launcher app search failed',
+    !(d.filesListed > 0) && 'files tab listed nothing',
+    !(d.volume && /%|Muted/.test(d.volume)) && 'volume not read',
+    !d.tourShown && 'welcome tour did not show on first run',
+    !(d.calendarCells >= 28) && 'calendar widget empty',
+    !(d.memText && /GB/.test(d.memText)) && 'system stats missing',
+    !(d.gridCells === 6) && 'grid snap picker missing',
+    !(d.cornerOptions === 6) && 'hot corner options missing'
+  ].filter(Boolean);
+  if (problems.length) { console.error('smoke: FAIL\n- ' + problems.join('\n- ')); process.exit(1); }
+  console.log('smoke: PASS (screenshot: ' + out.replace(/\.json$/, '.png') + ')');
+});

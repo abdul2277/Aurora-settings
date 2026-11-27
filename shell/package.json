@@ -1,0 +1,20 @@
+{
+  "name": "aurora-shell",
+  "version": "0.2.0",
+  "description": "Open-source start menu, dock, taskbar and tray for Windows (Electron). Clean-room, MIT.",
+  "license": "MIT",
+  "main": "electron/main.js",
+  "scripts": {
+    "postinstall": "node tools/ensure-electron.js",
+    "start": "electron .",
+    "test": "node --test \"test/*.test.js\"",
+    "smoke": "node tools/smoke.js",
+    "icon": "node tools/make-icon.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0"
+  },
+  "allowScripts": {
+    "electron@33.4.11": true
+  }
+}

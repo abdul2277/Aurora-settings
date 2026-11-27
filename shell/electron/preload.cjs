@@ -1,0 +1,72 @@
+'use strict';
+const { contextBridge, ipcRenderer } = require('electron');
+// Narrow bridge: the renderer can only call these named functions.
+const on = (ch) => (cb) => ipcRenderer.on(ch, (_e, data) => cb(data));
+// Must match electron/ipc.js (a sandboxed preload cannot require local files).
+const PREFIX = 'aurora-shell:';
+const invoke = (ch, ...args) => ipcRenderer.invoke(PREFIX + ch, ...args);
+contextBridge.exposeInMainWorld('shell', {
+  launch: (id) => invoke('launch', String(id)),
+  listApps: () => invoke('apps:list'),
+  listWindows: () => invoke('windows:list'),
+  focusWindow: (pid) => invoke('windows:focus', Number(pid)),
+  getSettings: () => invoke('settings:get'),
+  setSettings: (s) => invoke('settings:set', s),
+  getPresets: () => invoke('theme:presets'),
+  exportTheme: () => invoke('theme:export'),
+  importTheme: () => invoke('theme:import'),
+  powerMenu: () => invoke('power:menu'),
+  power: (id) => invoke('power:run', String(id)),
+  getHotkeys: () => invoke('hotkeys:get'),
+  listDisplays: () => invoke('displays:list'),
+  listFiles: () => invoke('files:list'),
+  wallpaperAccent: (apply) => invoke('accent:wallpaper', apply === true),
+  // Batch 3
+  launcherInfo: () => invoke('launcher:info'),
+  openLauncher: () => invoke('launcher:open'),
+  hidePalette: () => invoke('palette:hide'),
+  listClips: () => invoke('clips:list'),
+  clearClips: () => invoke('clips:clear'),
+  copy: (text) => invoke('clipboard:write', String(text)),
+  getVolume: () => invoke('volume:get'),
+  setVolume: (v) => invoke('volume:set', Number(v)),
+  setMute: (on) => invoke('volume:mute', on === true),
+  desktop: (a) => invoke('desktop:action', String(a)),
+  windowPreview: (title) => invoke('windows:preview', String(title)),
+  getWeather: () => invoke('weather:get'),
+  listExtensions: () => invoke('ext:list'),
+  reloadExtensions: () => invoke('ext:reload'),
+  openExtensionsFolder: () => invoke('ext:open-folder'),
+  runExtension: (id, q) => invoke('ext:run', String(id), String(q || '')),
+  webSearch: (engine, q) => invoke('web:search', String(engine), String(q)),
+  notify: (title, body) => invoke('notify', String(title), String(body || '')),
+  onPaletteShown: on('palette-shown'),
+  menuCommand: (id) => invoke('menu:command', String(id)),
+  onMenuCommand: on('menu-command'),
+  setThemeMode: (dark) => invoke('system:theme-mode', dark === true),
+  exportBackup: () => invoke('backup:export'),
+  importBackup: () => invoke('backup:import'),
+  snapGrid: (g) => invoke('snap:grid', g),
+  saveLayout: (n) => invoke('layouts:save', String(n)),
+  restoreLayout: (n) => invoke('layouts:restore', String(n)),
+  deleteLayout: (n) => invoke('layouts:delete', String(n)),
+  sysStats: () => invoke('sys:stats'),
+  files: {
+    quick: () => invoke('fm:quick'),
+    list: (dir) => invoke('fm:list', String(dir)),
+    search: (dir, q) => invoke('fm:search', String(dir), String(q)),
+    open: (p) => invoke('fm:open', String(p)),
+    reveal: (p) => invoke('fm:reveal', String(p)),
+    preview: (p) => invoke('fm:preview', String(p)),
+    mkdir: (dir, name) => invoke('fm:mkdir', String(dir), String(name)),
+    rename: (p, name) => invoke('fm:rename', String(p), String(name)),
+    trash: (p) => invoke('fm:trash', String(p)),
+    copy: (s, d) => invoke('fm:copy', String(s), String(d)),
+    move: (s, d) => invoke('fm:move', String(s), String(d))
+  },
+  onThemeChanged: on('theme-changed'),
+  onSettingsChanged: on('settings-changed'),
+  onOpenTab: on('open-tab'),
+  onMenuShown: on('menu-shown'),
+  onToggleDock: on('toggle-dock')
+});

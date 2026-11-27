@@ -60,3 +60,8 @@ On Windows you can also double-click `start.bat`.
 - The Windows-only parts need a real Windows PC to take effect. On Linux the app shows only the pages that work there.
 - Downloaded builds are not code-signed, so Windows SmartScreen may warn. Unblock the zip (Properties, Unblock) before extracting.
 - Licensed under the MIT License (see LICENSE).
+
+## Aurora Shell (built in)
+
+The `shell/` folder holds Aurora Shell: a start menu, dock, taskbar strip, widgets, file manager and a Raycast-style launcher (Ctrl+Shift+Space). Open the **Aurora Shell** page in Aurora Settings to start or stop it, or turn on *Start with Aurora Settings*. It runs inside this app with its own prefixed IPC channels, its own hotkeys and its own settings folder (`%APPDATA%\Aurora Settings\aurora-shell`). It is MIT licensed; see `shell/LICENSE` and `shell/THIRD_PARTY_NOTICES.md`. Run its tests with `npm run test:shell`.
+

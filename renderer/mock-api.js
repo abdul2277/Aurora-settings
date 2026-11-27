@@ -44,6 +44,7 @@ if (!window.api) {
     powerPlans: () => [{ guid: 'a', name: 'Balanced', active: plan === 1 }, { guid: 'b', name: 'High performance', active: plan === 2 }, { guid: 'c', name: 'Power saver', active: plan === 3 }],
     powerSet: (a) => { plan = { a: 1, b: 2, c: 3 }[a.guid]; return true; },
     tempSize: () => 2.3 * 1024 ** 3, cleanTemp: () => 1.9 * 1024 ** 3, dnsSet: () => true, flushDns: () => true,
+  shellStart: () => ({ running: true, launcherKey: 'Control+Shift+Space', hotkeys: { failed: [] } }), shellStop: () => ({ running: false }), shellStatus: () => ({ running: false }), shellOpenMenu: () => ({ ok: false }), shellOpenLauncher: () => ({ ok: false }),
     processes: () => [['chrome', 14, 2100, 640], ['Code', 9, 1400, 220], ['Discord', 6, 820, 95], ['steam', 5, 610, 40], ['Spotify', 4, 480, 30], ['firefox', 8, 1100, 150]].map(([name, count, mb, cpu]) => ({ name, count, mem: mb * 1024 ** 2, cpu })).sort((a, b) => b.mem - a.mem),
     killProcess: () => true,
     ping: () => 12 + Math.round(Math.random() * 14) + (Math.random() < 0.05 ? 120 : 0),

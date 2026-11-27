@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Aurora Launcher</title>
+<style>
+  body { margin: 0; font: 15px system-ui, sans-serif; color: var(--text, #e8f1ff); }
+  #box { background: var(--panel, #121a33); border: 1px solid color-mix(in srgb, var(--accent, #38e1d6) 40%, transparent); border-radius: 16px; height: calc(100vh - 2px); box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+  #pq { font-size: 20px; padding: 18px 20px; border: 0; background: transparent; color: inherit; outline: none; border-bottom: 1px solid color-mix(in srgb, var(--text, #fff) 12%, transparent); }
+  #results { list-style: none; margin: 0; padding: 6px; overflow: auto; flex: 1; }
+  #results li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; cursor: pointer; }
+  #results li.sel { background: var(--accent, #38e1d6); color: var(--bg, #04131a); }
+  #results .k { font-size: 10px; text-transform: uppercase; letter-spacing: .06em; padding: 2px 6px; border-radius: 6px; background: var(--bg, #0b1020); color: var(--text, #e8f1ff); opacity: .8; min-width: 54px; text-align: center; }
+  #results .t { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #results .s { font-size: 12px; opacity: .65; white-space: nowrap; }
+  footer { display: flex; justify-content: space-between; padding: 8px 14px; font-size: 11px; opacity: .6; border-top: 1px solid color-mix(in srgb, var(--text, #fff) 12%, transparent); }
+</style>
+</head>
+<body>
+<div id="box">
+  <input id="pq" type="text" placeholder="Search apps, windows, commands... ( > commands, clip, win, emoji, snip )" autofocus spellcheck="false">
+  <ul id="results" role="listbox"></ul>
+  <footer><span id="hint">Enter to run · Esc to close</span><span id="msg"></span></footer>
+</div>
+<script src="launcher.js"></script>
+<script src="calc.js"></script>
+<script src="tools.js"></script>
+<script src="settings-links.js"></script>
+<script src="extras.js"></script>
+<script src="palette.js"></script>
+<script src="launcher-ui.js"></script>
+</body>
+</html>

@@ -26,6 +26,11 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   assert.ok(await p.isVisible('[data-app="chrome.exe"] >> text=3 crashes, 1 freeze')); assert.ok(await p.isVisible('text=Blue screen: 0x0000001a'));
   await p.selectOption('#page select', '7'); await p.waitForFunction(() => document.querySelectorAll('#rel-chart > div').length === 7); await shot(p, 'reliability'); await p.close();
 
+  // Boot time (on the Stability page) and who used the camera, mic or location (on Privacy)
+  p = await open('reliability', 'boottime'); await p.waitForSelector('#bt-avg:has-text("24.7 s")'); assert.equal(await p.locator('#bt-chart > i').count(), 7); assert.ok(await p.isVisible('text=Getting slower')); await p.close();
+  p = await open('privacy', 'privacyuse'); await p.waitForSelector('#pu-now:has-text("Discord.exe is using your microphone")'); assert.equal(await p.locator('[data-pu]').count(), 3);
+  await p.click('#page button:has-text("Camera (1)")'); await p.waitForFunction(() => document.querySelectorAll('[data-pu]').length === 1); assert.ok(await p.isVisible('[data-pu="Microsoft.WindowsCamera"] >> text=Allowed')); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

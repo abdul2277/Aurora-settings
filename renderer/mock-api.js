@@ -225,5 +225,9 @@ if (!window.api) {
         recent: [{ when: new Date(Date.now() - 3 * 864e5).toISOString(), kind: 'bsod', label: 'Blue screens', detail: '0x0000001a' }, { when: new Date(Date.now() - 4 * 864e5).toISOString(), kind: 'crash', label: 'App crashes', detail: 'chrome.exe' }] }; };
   }
 
+  { const now = Date.now(); const iso = (m) => new Date(now - m * 6e4).toISOString();
+    handlers.bootTimeGet = () => ({ boots: [28, 25, 22, 41, 20, 19, 18].map((t, i) => ({ when: iso(i * 1440), total: t, main: t - 6, post: 6 })), avg: 24.7, best: 18, worst: 41, trend: 'slower' });
+    handlers.privacyUseGet = () => ({ rows: [{ cap: 'microphone', device: 'Microphone', name: 'Discord.exe', path: '', allowed: true, start: iso(30), stop: null, usingNow: true }, { cap: 'webcam', device: 'Camera', name: 'Microsoft.WindowsCamera', path: '', allowed: true, start: iso(300), stop: iso(290), usingNow: false }, { cap: 'location', device: 'Location', name: 'Maps.exe', path: '', allowed: false, start: iso(5000), stop: iso(4990), usingNow: false }],
+      count: { webcam: 1, microphone: 1, location: 1 }, usingNow: [{ cap: 'microphone', device: 'Microphone', name: 'Discord.exe' }] }); }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

@@ -130,4 +130,35 @@
     const load = async () => { draw(null); try { draw(await call('reliabilityGet', { days })); } catch (e) { box.replaceChildren(el('div', 'store-err', 'Could not read the event logs: ' + errText(e))); } };
     load();
   };
+  /* ---------- Boot time history ---------- */
+  CUSTOM.boottime = (box) => {
+    box.style.gap = '10px'; box.replaceChildren(el('div', 'muted', 'Reading boot history…'));
+    call('bootTimeGet').then((r) => {
+      box.replaceChildren();
+      if (!r.boots.length) { box.append(el('div', 'muted', r.denied ? 'Windows only lets administrators read the boot timing log. Start Aurora as administrator (right-click, Run as administrator) to see your boot times.' : 'Windows has no boot timings saved on this PC (the Diagnostics-Performance log is empty or turned off).')); return; }
+      const top = el('div'); top.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px';
+      const tile = (l, v, id) => { const t = el('div', 'card'); t.style.cssText = 'padding:12px;display:grid;gap:4px'; if (id) t.id = id; const x = el('div', '', v); x.style.cssText = 'font-size:22px;font-weight:700'; t.append(el('div', 'label', l), x); return t; };
+      const trend = { slower: 'Getting slower', faster: 'Getting faster', steady: 'Steady' }[r.trend] || 'Not enough boots yet';
+      top.append(tile('Average boot', r.avg + ' s', 'bt-avg'), tile('Fastest', r.best + ' s'), tile('Slowest', r.worst + ' s'), tile('Trend', trend)); box.append(top);
+      const chart = el('div', 'card'); chart.style.padding = '12px'; chart.append(el('div', 'label', 'Seconds to start Windows (oldest on the left)'));
+      const bars = el('div'); bars.id = 'bt-chart'; bars.style.cssText = 'display:flex;align-items:flex-end;gap:3px;height:80px;margin-top:8px';
+      [...r.boots].reverse().forEach((b) => { const i = document.createElement('i'); i.style.cssText = `flex:1;max-width:22px;border-radius:2px;background:${b.total > r.avg * 1.5 ? AMBER : GREEN};height:${Math.max(3, Math.round(b.total / r.worst * 80))}px`; i.title = new Date(b.when).toLocaleString() + ' · ' + b.total + ' s' + (b.post != null ? ` (${b.post} s after the desktop appeared)` : ''); bars.append(i); });
+      chart.append(bars); box.append(chart);
+      if (r.trend === 'slower') box.append(el('div', 'sub', 'Starting up is slower than before. Check the Startup list and the app tasks on the Apps page for things you do not need.'));
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read boot history: ' + errText(e))));
+  };
+
+  /* ---------- Who used the camera, microphone or location ---------- */
+  CUSTOM.privacyuse = (box) => {
+    box.style.gap = '8px'; box.replaceChildren(el('div', 'muted', 'Reading privacy history…'));
+    call('privacyUseGet').then((r) => {
+      box.replaceChildren(el('div', 'muted', 'Windows remembers the last time each app used your camera, microphone or location. This only reads that list; it never changes a permission.'));
+      if (r.usingNow.length) { const w = el('div', 'card'); w.id = 'pu-now'; w.style.cssText = 'padding:12px;border-color:' + RED; w.append(el('b', '', 'In use right now')); r.usingNow.forEach((x) => w.append(el('div', 'sub', `${x.name} is using your ${x.device.toLowerCase()}`))); box.append(w); }
+      const tabs = el('div', 'savebar'); let cur = 'all';
+      const list = el('div'); list.style.cssText = 'display:grid;gap:4px';
+      const draw = () => { list.replaceChildren(); const rows = r.rows.filter((x) => cur === 'all' || x.cap === cur); if (!rows.length) list.append(el('div', 'muted', 'No app has used this.')); rows.slice(0, 60).forEach((x) => { const row = el('div', 'list-row'); row.dataset.pu = x.name; const l = el('div'); l.append(el('div', '', x.name + ' · ' + x.device)); const sub = el('div', 'sub', 'Last used ' + new Date(x.start).toLocaleString() + (x.stop ? ' to ' + new Date(x.stop).toLocaleTimeString() : '') + (x.path ? ' · ' + x.path : '')); sub.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:560px'; l.append(sub); row.append(l, pill(x.usingNow ? 'In use' : x.allowed ? 'Allowed' : 'Blocked', x.usingNow ? RED : x.allowed ? GREY : GREEN)); list.append(row); }); };
+      [['all', `All (${r.rows.length})`], ['webcam', `Camera (${r.count.webcam})`], ['microphone', `Microphone (${r.count.microphone})`], ['location', `Location (${r.count.location})`]].forEach(([k, l]) => tabs.append(B(l, '', () => { cur = k; draw(); })));
+      box.append(tabs, list); draw();
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read privacy history: ' + errText(e))));
+  };
 }

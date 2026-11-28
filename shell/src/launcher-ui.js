@@ -71,6 +71,8 @@ async function command(id) {
   if (kind === 'accent') return S.wallpaperAccent(true);
   if (kind === 'theme') return set({ theme: arg, custom: {} });
   if (kind === 'win') return S.winCommand(id);
+  if (kind === 'tile') return arg === 'undo' ? S.untileWindows() : S.tileWindows();
+  if (kind === 'looks') return S.restoreWindows();
   if (kind === 'sys') return S.sysCommand(id);
   if (kind === 'scripts') return S.scriptsFolder();
   if (kind === 'ext') return S.extDocs();

@@ -71,7 +71,7 @@ function sanitizeSync(raw, checkPath) {
   return { enabled: r.enabled === true && !!folder, folder: folder || '', lastPush: Number.isSafeInteger(r.lastPush) ? r.lastPush : 0 };
 }
 // What goes to the sync file: everything except per-machine or private data.
-const SYNC_SKIP = ['sync', 'organizerLog', 'trustedScripts', 'usage', 'layouts', 'groups', 'fileFavorites', 'startup', 'ai'];
+const SYNC_SKIP = ['sync', 'organizerLog', 'trustedScripts', 'usage', 'layouts', 'groups', 'fileFavorites', 'startup', 'ai', 'restore', 'stickies', 'schedule'];
 const syncPayload = (s, now = Date.now()) => JSON.stringify({ format: 'aurora-sync', version: 1, at: now, settings: Object.fromEntries(Object.entries(s).filter(([k]) => !SYNC_SKIP.includes(k))) });
 function parseSync(text) {
   let d; try { d = JSON.parse(text); } catch (_) { throw new Error('Sync file is not valid JSON'); }

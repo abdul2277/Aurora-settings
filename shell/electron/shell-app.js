@@ -121,6 +121,7 @@ function createTray() {
     reload: () => win.reload(),
     'toggle-winkey': () => applySettings({ ...current, winKey: { replaceStart: !current.winKey.replaceStart } }),
     'toggle-taskbar': () => applySettings({ ...current, taskbarStyle: { ...current.taskbarStyle, enabled: !current.taskbarStyle.enabled } }),
+    'restore-windows': () => { showStartMenu(); win.webContents.send('menu-command', 'tab:settings'); win.webContents.send('restore-windows'); },
     'new-sticky': () => features && features.newSticky().catch((e) => dialog.showErrorBox('Sticky note', e.message)),
     quit: () => (opts.embedded ? stop() : app.quit())
   };
@@ -401,6 +402,13 @@ function runSmoke() {
         if (!dom.colourPicker && rw) dom.colourDebug = await rw.webContents.executeJavaScript(`window.shell.rulerScreen().then((d) => 'data:' + (d ? d.length : 'null'), (e) => 'error: ' + e.message)`);
         if (rw) rw.destroy();
         dom.nativeStatus = await win.webContents.executeJavaScript(`window.shell.nativeStatus()`);
+        // Batch 11: tweaks read real values (no writes in this check), effects off by default, tiling plan only.
+        dom.tweaks = await win.webContents.executeJavaScript(`window.shell.tweaksList()`);
+        dom.fxStatus = await win.webContents.executeJavaScript(`window.shell.winfxStatus()`);
+        dom.tiled = await win.webContents.executeJavaScript(`window.shell.tileWindows()`);
+        dom.tileSaved = !!current.layouts['Before tiling'];
+        await win.webContents.executeJavaScript(`document.getElementById('tab-settings').click()`); await wait(2500);
+        dom.b11 = await win.webContents.executeJavaScript(`({ tweakRows: document.querySelectorAll('#tweaks input[type=checkbox]').length, fxOn: document.getElementById('fx-on').checked, sc: document.getElementById('sc-dark').value })`);
         showStartMenu(); await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`); await wait(700);
         try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-premium.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
@@ -432,7 +440,7 @@ function boot() {
     features = require('./features').setup({ SMOKE, ps, getSettings: () => current, applySettings, extensionsDir: () => path.join(dataDir(), 'extensions'),
     withDialog, showStartMenu, hideMenu: () => win.hide(), paletteKey: () => paletteKey,
     appsList: () => [...indexed.values()].map(({ id, name }) => ({ id, name })),
-    launch: (id) => launchById(id), snapForeground, embedded: () => opts.embedded, dataDir, toggleMenu: () => toggleStartMenu(),
+    launch: (id) => launchById(id), snapForeground, embedded: () => opts.embedded, dataDir, toggleMenu: () => toggleStartMenu(), wallpaperAccent: async () => { const c = await wallpaperAccent(); applySettings({ ...current, custom: { ...current.custom, accent: c } }); return c; },
     menuCommand: (id) => { showStartMenu(); win.webContents.send('menu-command', id); },
     confirm: async ({ title, message, detail, button }) => (await withDialog(() => dialog.showMessageBox({ type: 'question', title, message, detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }))).response === 0 });
     screen.on('display-removed', () => { if (running && win.isVisible()) showStartMenu(); });

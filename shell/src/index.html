@@ -237,6 +237,29 @@
     <div class="row"><input type="text" id="wx-city" placeholder="City" style="padding:6px"><select id="wx-unit"><option value="c">&deg;C</option><option value="f">&deg;F</option></select></div>
     <h3>Displays</h3>
     <div class="row"><label for="bars-on">Taskbar on every other display</label><input type="checkbox" id="bars-on"></div>
+    <h3>Windows looks</h3>
+    <div style="font-size:12px;opacity:.7">Per-user Windows settings. Aurora saves each original value first, so Restore puts it back exactly.</div>
+    <div id="tweaks"></div>
+    <div class="btns"><button class="btn" id="explorer-restart">Restart Explorer to apply</button><button class="btn" id="restore-windows">Restore Windows defaults</button></div>
+    <div class="row"><label for="restore-exit">Also undo these when Aurora quits</label><input type="checkbox" id="restore-exit"></div>
+    <h3>Window effects</h3>
+    <div class="row"><label for="fx-on">Change how other apps' windows look</label><input type="checkbox" id="fx-on"></div>
+    <label for="fx-rules" style="font-size:13px">Rules, one per app: notepad = opacity 85, top, corners round, border #38e1d6, backdrop mica, dark</label>
+    <textarea id="fx-rules" class="small kv" spellcheck="false"></textarea>
+    <div class="row"><label for="fx-glow">Accent border on the active window</label><input type="checkbox" id="fx-glow"></div>
+    <div class="row"><label for="fx-ffm">Focus follows mouse</label><input type="checkbox" id="fx-ffm"></div>
+    <div class="row"><label for="fx-anim2">Window open/close animations</label><select id="fx-anim2"><option value="default">Leave as Windows has it</option><option value="on">On</option><option value="off">Off</option></select></div>
+    <div class="row"><label for="fx-gap">Gap when tiling (px)</label><input type="range" id="fx-gap" min="0" max="48" step="2"></div>
+    <div class="btns"><button class="btn" id="tile-now">Tile windows now</button><button class="btn" id="tile-undo">Undo tiling</button></div>
+    <div id="fx-status" style="font-size:11px;opacity:.6"></div>
+    <h3>Schedules</h3>
+    <div class="row"><label for="sc-theme">Dark mode at night</label><input type="checkbox" id="sc-theme"></div>
+    <div class="row"><span>Dark from <input type="time" id="sc-dark"> to <input type="time" id="sc-light"></span></div>
+    <div class="row"><label for="sc-wall">Rotate wallpapers</label><input type="checkbox" id="sc-wall"></div>
+    <div class="row"><span id="sc-folder" style="font-size:12px;opacity:.7">No folder</span><span><button class="btn" id="sc-pick">Folder...</button> every <input type="number" id="sc-mins" min="5" max="1440" style="width:64px"> min</span></div>
+    <div class="row"><label for="sc-accent">Match Aurora's accent to the wallpaper</label><input type="checkbox" id="sc-accent"></div>
+    <label for="vol-rules" style="font-size:13px">App volume rules, one per line: spotify = 40</label>
+    <textarea id="vol-rules" class="small kv" spellcheck="false"></textarea>
     <h3>Windows taskbar look</h3>
     <div class="row"><label for="tb-on">Style the real Windows taskbar</label><input type="checkbox" id="tb-on"></div>
     <div id="tb-states"></div>
@@ -335,5 +358,6 @@
 <script src="menu-extra6.js"></script>
 <script src="icons.js"></script>
 <script src="menu-extra7.js"></script>
+<script src="menu-extra8.js"></script>
 </body>
 </html>

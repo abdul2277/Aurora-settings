@@ -1012,7 +1012,169 @@ function setup(ctx) {
     } finally { w.setOpacity(1); }
   });
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); syncDocks(); syncLoginItem(); schedulePush(); syncTaskbarStyle(); syncWinKey(); syncStickies(); }
+  // ---------- Batch 11: effects on other windows, Windows looks, schedules, volume rules ----------
+  const WF = require('../src/winfx');
+  const { execFile: ef, execFileSync: efs } = require('child_process');
+  const REG = path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'reg.exe');
+  const reg = (args) => new Promise((resolve) => ef(REG, args, { windowsHide: true }, (e, out) => resolve(e ? null : String(out))));
+  const saveRestore = (patch) => { const s = ctx.getSettings(); ctx.applySettings({ ...s, restore: { ...s.restore, ...patch(s.restore) } }); };
+
+  // Window effects helper: per-app rules and the accent border; it restores every window it touched when it stops.
+  const fxHelper = helper('winfx', WF.fxScript, (line, h) => { if (line === 'READY') h.status = 'on'; });
+  function syncWindowFx() {
+    const s = ctx.getSettings(); const f = s.windowFx;
+    const want = isWin && !SMOKE && !!palette && f.enabled && (f.rules.length > 0 || f.accentBorder);
+    if (!want) { if (fxHelper.want) fxHelper.stop(); return; }
+    const accent = f.accentColor || require('../src/theme').resolveTheme(s.theme, s.custom).accent;
+    const lines = WF.fxLines({ ...f, accentColor: /^#[0-9a-f]{6}$/i.test(accent) ? accent : '' });
+    const first = !fxHelper.proc; fxHelper.start();
+    const sendAll = () => lines.forEach((l) => fxHelper.send(l));
+    if (first) setTimeout(sendAll, 2500); else sendAll();
+  }
+
+  // System parameters: save the original once, then set; going back to "default" restores it.
+  async function syncSpi() {
+    if (!isWin || SMOKE) return;
+    const s = ctx.getSettings(); const f = s.windowFx;
+    const desired = { focusFollowsMouse: f.focusFollowsMouse ? 1 : null, animations: f.animations === 'off' ? 0 : f.animations === 'on' ? 1 : null };
+    for (const [name, want] of Object.entries(desired)) {
+      const saved = ctx.getSettings().restore.spi[name];
+      if (want === null) { if (saved !== undefined) { await ps(WF.spiScript(name, saved)).catch(() => {}); saveRestore((r) => { const spi = { ...r.spi }; delete spi[name]; return { spi }; }); } continue; }
+      const cur = WF.parseSpi(await ps(WF.spiScript(name)).catch(() => ''));
+      if (cur === null || cur === want) continue;
+      if (saved === undefined) saveRestore((r) => ({ spi: { ...r.spi, [name]: cur } }));
+      await ps(WF.spiScript(name, want)).catch(() => {});
+    }
+  }
+
+  // Windows look tweaks (HKCU allowlist). The first change saves the original value (or "was not set").
+  async function readTweak(id) { return WF.parseRegDword(await reg(WF.regQueryArgs(id)) || '', WF.TWEAKS[id].name); }
+  async function setTweak(id, on) {
+    if (!WF.isTweak(id)) throw new Error('Unknown tweak');
+    const cur = await readTweak(id);
+    if (!ctx.getSettings().restore.registry[id]) saveRestore((r) => ({ registry: { ...r.registry, [id]: { existed: cur !== null, value: cur === null ? 0 : cur } } }));
+    if (SMOKE) return WF.tweakState(id, cur);
+    if (await reg(WF.regSetArgs(id, on ? WF.TWEAKS[id].on : WF.TWEAKS[id].off)) === null) throw new Error('Windows did not accept that change');
+    return on;
+  }
+  ipc.handle('tweaks:list', async () => {
+    const out = [];
+    for (const [id, t] of Object.entries(WF.TWEAKS)) out.push({ id, label: t.label, on: WF.tweakState(id, isWin ? await readTweak(id) : null), explorer: t.explorer, saved: !!ctx.getSettings().restore.registry[id] });
+    return out;
+  });
+  ipc.handle('tweaks:set', (_e, id, on) => setTweak(String(id), on === true));
+  ipc.handle('explorer:restart', async () => {
+    const ok = await ctx.confirm({ title: 'Restart Explorer', message: 'Restart Windows Explorer to apply the changes?', detail: 'The taskbar and open Explorer windows close and come back in a few seconds. Your apps keep running.', button: 'Restart Explorer' });
+    if (!ok || SMOKE) return false;
+    await new Promise((r) => ef(path.join(process.env.WINDIR || 'C:\\Windows', 'System32', 'taskkill.exe'), ['/f', '/im', 'explorer.exe'], { windowsHide: true }, () => r()));
+    await wait(1200); spawn(path.join(process.env.WINDIR || 'C:\\Windows', 'explorer.exe'), [], { detached: true, stdio: 'ignore' }).unref();
+    return true;
+  });
+
+  // Restore Windows defaults: every saved original value goes back, and every live effect turns off.
+  async function restoreAll(sync) {
+    const s = ctx.getSettings(); const r = s.restore;
+    for (const [id, v] of Object.entries(r.registry)) {
+      const args = v.existed ? WF.regSetArgs(id, v.value) : WF.regDeleteArgs(id);
+      if (SMOKE) continue;
+      if (sync) { try { efs(REG, args, { windowsHide: true }); } catch (_) { /* already gone */ } } else await reg(args);
+    }
+    for (const [name, v] of Object.entries(r.spi)) { if (SMOKE) continue; const sc = WF.spiScript(name, v); if (sync) { try { efs('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', sc], { windowsHide: true }); } catch (_) { /* ignore */ } } else await ps(sc).catch(() => {}); }
+    for (const w of r.wallpapers) { if (SMOKE || !w.path) continue; const sc = sys.wallpaperSetScript(w.index); if (sync) { try { efs('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', sc], { windowsHide: true, env: { ...process.env, AURORA_WP: w.path } }); } catch (_) { /* ignore */ } } else await psEnv(sc, { AURORA_WP: w.path }).catch(() => {}); }
+    if (!sync) ctx.applySettings({ ...ctx.getSettings(), restore: { registry: {}, spi: {}, wallpapers: [] }, windowFx: { ...s.windowFx, enabled: false, focusFollowsMouse: false, animations: 'default' }, taskbarStyle: { ...s.taskbarStyle, enabled: false }, winKey: { replaceStart: false }, schedule: { ...s.schedule, theme: { ...s.schedule.theme, enabled: false }, wallpaper: { ...s.schedule.wallpaper, enabled: false } } });
+    return { registry: Object.keys(r.registry).length, spi: Object.keys(r.spi).length, wallpapers: r.wallpapers.length };
+  }
+  ipc.handle('looks:restore-all', async () => {
+    const ok = await ctx.confirm({ title: 'Restore Windows defaults', message: 'Put back everything Aurora changed in Windows?', detail: 'Explorer and taskbar tweaks, dark/light mode, wallpapers, system settings, window effects, the taskbar look and the Win key go back to how they were before Aurora changed them.', button: 'Restore' });
+    if (!ok) return null;
+    return restoreAll(false);
+  });
+  app.on('will-quit', () => { fxHelper.stop(); if (ctx.getSettings().windowsLooks.restoreOnExit && !SMOKE) restoreAll(true); });
+
+  // Tile the windows on the display under the pointer, with gaps. The previous arrangement is saved for Undo.
+  ipc.handle('win:tile', async () => {
+    if (!isWin) return 0;
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()); const area = screen.dipToScreenRect(null, d.workArea);
+    const inside = (w) => { const cx = w.x + w.width / 2, cy = w.y + w.height / 2; return cx >= area.x && cy >= area.y && cx < area.x + area.width && cy < area.y + area.height; };
+    const wins = sys.parseRects(await ps(sys.rectsScript())).filter(inside).slice(0, 12);
+    if (!wins.length) return 0;
+    const s = ctx.getSettings();
+    ctx.applySettings({ ...s, layouts: { ...s.layouts, 'Before tiling': wins.map(({ app: a, title, x, y, width, height }) => ({ app: a, title, x, y, width, height })) } });
+    const gap = Math.round(s.windowFx.gap * d.scaleFactor);
+    const rects = WF.tileRects(wins.length, { x: Math.round(area.x), y: Math.round(area.y), width: Math.round(area.width), height: Math.round(area.height) }, gap);
+    hidePalette();
+    if (!SMOKE) await ps(sys.moveScript(wins.map((w, i) => ({ hwnd: w.hwnd, ...rects[i] }))));
+    return wins.length;
+  });
+  ipc.handle('win:untile', async () => {
+    const saved = ctx.getSettings().layouts['Before tiling']; if (!saved) throw new Error('Nothing to undo');
+    const moves = X.planRestore(saved, isWin ? sys.parseRects(await ps(sys.rectsScript())) : []);
+    if (moves.length && !SMOKE) await ps(sys.moveScript(moves));
+    return moves.length;
+  });
+
+  // Schedules: dark/light by time of day, wallpaper rotation, accent from wallpaper. Checked every minute.
+  let lastWallSig = '';
+  async function scheduleTick() {
+    if (!isWin || SMOKE || !palette) return;
+    const s = ctx.getSettings(); const sc = s.schedule;
+    if (sc.theme.enabled) {
+      const dark = WF.darkNow(sc.theme.darkAt, sc.theme.lightAt, new Date());
+      for (const id of ['appsDark', 'systemDark']) { const cur = WF.tweakState(id, await readTweak(id)); if (cur !== dark) await setTweak(id, dark).catch(() => {}); }
+    }
+    if (sc.wallpaper.enabled && sc.wallpaper.folder) {
+      const due = Date.now() - wallTimes.last >= sc.wallpaper.minutes * 60000;
+      if (due) {
+        let files = []; try { files = fs.readdirSync(sc.wallpaper.folder); } catch (_) { files = []; }
+        const pick = WF.nextWallpaper(files, sc.wallpaper.index);
+        if (pick) {
+          const p = F8.checkPath(path.join(sc.wallpaper.folder, pick.file));
+          const list = sys.parseWallpapers(await ps(sys.wallpaperListScript()).catch(() => ''));
+          if (!ctx.getSettings().restore.wallpapers.length && list.length) saveRestore(() => ({ wallpapers: list }));
+          for (const w of list) await psEnv(sys.wallpaperSetScript(w.index), { AURORA_WP: p }).catch(() => {});
+          wallTimes.last = Date.now();
+          const cur = ctx.getSettings(); ctx.applySettings({ ...cur, schedule: { ...cur.schedule, wallpaper: { ...cur.schedule.wallpaper, index: pick.next } } });
+        }
+      }
+    }
+    if (sc.accentFromWallpaper) {
+      const out = await new Promise((r) => ef(REG, ['query', 'HKCU\\Control Panel\\Desktop', '/v', 'WallPaper'], { windowsHide: true }, (e, o) => r(e ? '' : String(o))));
+      if (out && out !== lastWallSig) { lastWallSig = out; ctx.wallpaperAccent().catch(() => {}); }
+    }
+  }
+  const wallTimes = { last: 0 };
+  let scheduleTimer = null;
+  function syncSchedules() {
+    const sc = ctx.getSettings().schedule; const any = sc.theme.enabled || sc.wallpaper.enabled || sc.accentFromWallpaper;
+    if (any && !scheduleTimer) { scheduleTick(); scheduleTimer = setInterval(scheduleTick, 60000); }
+    if (!any && scheduleTimer) { clearInterval(scheduleTimer); scheduleTimer = null; }
+  }
+  ipc.handle('schedule:wall-folder', async () => {
+    const r = await ctx.withDialog(() => dialog.showOpenDialog({ title: 'Pick a folder of wallpapers', properties: ['openDirectory'] }));
+    if (r.canceled || !r.filePaths.length) return null;
+    const p = F8.checkPath(r.filePaths[0]); if (!p) throw new Error('Pick a folder on this PC');
+    const s = ctx.getSettings(); ctx.applySettings({ ...s, schedule: { ...s.schedule, wallpaper: { ...s.schedule.wallpaper, folder: p, enabled: true } } }); wallTimes.last = 0; return p;
+  });
+
+  // Per-app volume rules: when an app starts playing sound, its volume is set once per process.
+  let volTimer = null; const volApplied = new Set();
+  async function volumeTick() {
+    const rules = ctx.getSettings().volumeRules; if (!Object.keys(rules).length || !isWin || SMOKE) return;
+    const sessions = sys.parseMixer(await ps(sys.mixerListScript()).catch(() => ''));
+    for (const a of sessions) {
+      const v = rules[a.app.toLowerCase()]; const key = a.pid + ':' + v;
+      if (v === undefined || volApplied.has(key)) continue;
+      volApplied.add(key); if (a.volume !== v) await ps(sys.mixerSetScript(a.pid, v)).catch(() => {});
+    }
+  }
+  function syncVolumeRules() {
+    const any = Object.keys(ctx.getSettings().volumeRules).length > 0;
+    if (any && !volTimer) { volumeTick(); volTimer = setInterval(volumeTick, 10000); }
+    if (!any && volTimer) { clearInterval(volTimer); volTimer = null; volApplied.clear(); }
+  }
+  ipc.handle('winfx:status', () => ({ effects: fxHelper.status }));
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); syncDocks(); syncLoginItem(); schedulePush(); syncTaskbarStyle(); syncWinKey(); syncStickies(); syncWindowFx(); syncSpi(); syncSchedules(); syncVolumeRules(); }
   function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
@@ -1022,7 +1184,9 @@ function setup(ctx) {
     groupWins.clear();
     for (const w of docks.values()) if (!w.isDestroyed()) w.destroy();
     docks.clear();
-    tbHelper.stop(); winHelper.stop();
+    tbHelper.stop(); winHelper.stop(); fxHelper.stop();
+    if (scheduleTimer) { clearInterval(scheduleTimer); scheduleTimer = null; }
+    if (volTimer) { clearInterval(volTimer); volTimer = null; }
     for (const w of stickyWins.values()) if (!w.isDestroyed()) w.destroy();
     stickyWins.clear();
     clearTimeout(syncTimer);

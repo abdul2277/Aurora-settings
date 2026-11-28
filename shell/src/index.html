@@ -111,6 +111,7 @@
   .hidden { display: none !important; }
 </style>
 <link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="premium.css">
 </head>
 <body>
 <div id="panel">
@@ -163,7 +164,7 @@
       <div id="lay-list" class="btns"></div></div>
     <div class="card"><div class="row"><strong>Clean up</strong><span id="clean-info">...</span></div><div class="btns"><button class="btn" id="clean-scan">Check</button><button class="btn" id="clean-run">Clean temporary files</button></div></div>
     <div class="card"><strong>Disks</strong><div id="disks"></div></div>
-    <div class="card"><div class="row"><strong>Network</strong><span id="ping-out">Press Test</span></div><div class="btns"><button class="btn" id="ping">Test connection</button><button class="btn" id="quick-note">Quick note</button><button class="btn" id="cheat-open">Shortcuts</button></div></div>
+    <div class="card"><div class="row"><strong>Network</strong><span id="ping-out">Press Test</span></div><div class="btns"><button class="btn" id="ping">Test connection</button><button class="btn" id="quick-note">Quick note</button><button class="btn" id="cheat-open">Shortcuts</button><button class="btn" id="sticky-new">Sticky note</button></div></div>
     <div class="card"><div class="row"><strong>Clipboard</strong><span style="font-size:11px;opacity:.6" id="clip-note"></span></div>
       <div id="clip-pins"></div><div id="clip-recent"></div><div class="clip-imgs" id="clip-imgs"></div></div>
     <div class="card"><div class="row"><strong>App volume</strong><button class="btn" id="mix-refresh">Refresh</button></div><div id="mixer"></div></div>
@@ -171,7 +172,7 @@
       <div class="btns"><button class="btn" id="shelf-open">File shelf</button><button class="btn" id="org-run">Tidy desktop</button><button class="btn" id="org-undo">Undo tidy</button><button class="btn" id="group-add">Add desktop group</button></div>
       <div id="org-info" style="font-size:12px;opacity:.7"></div><div id="groups"></div>
       <div id="walls"></div></div>
-    <div class="card"><strong>Screen</strong><div class="btns"><button class="btn" id="ruler">Ruler</button><button class="btn" id="mag-on">Magnifier on</button><button class="btn" id="mag-off">Magnifier off</button><button class="btn" id="switcher">App switcher</button></div></div>
+    <div class="card"><strong>Screen</strong><div class="btns"><button class="btn" id="ruler">Ruler and colour picker</button><button class="btn" id="mag-on">Magnifier on</button><button class="btn" id="mag-off">Magnifier off</button><button class="btn" id="switcher">App switcher</button></div></div>
     <div class="card"><div class="row"><strong>Recently closed</strong><button class="btn" id="closed-clear">Clear</button></div><div id="closed"></div></div>
     <div class="card" id="wx-card"><div class="row"><strong>Weather</strong><span id="wx-place"></span></div><div id="wx-out">Turn on weather in Settings.</div></div>
   </section>
@@ -236,6 +237,13 @@
     <div class="row"><input type="text" id="wx-city" placeholder="City" style="padding:6px"><select id="wx-unit"><option value="c">&deg;C</option><option value="f">&deg;F</option></select></div>
     <h3>Displays</h3>
     <div class="row"><label for="bars-on">Taskbar on every other display</label><input type="checkbox" id="bars-on"></div>
+    <h3>Windows taskbar look</h3>
+    <div class="row"><label for="tb-on">Style the real Windows taskbar</label><input type="checkbox" id="tb-on"></div>
+    <div id="tb-states"></div>
+    <div id="tb-status" style="font-size:11px;opacity:.6"></div>
+    <h3>Win key</h3>
+    <div class="row"><label for="wk-on">Pressing the Win key opens Aurora (Win + other keys keep working)</label><input type="checkbox" id="wk-on"></div>
+    <div id="wk-status" style="font-size:11px;opacity:.6"></div>
     <h3>Layout</h3>
     <div class="row"><label for="ly-menu">Start menu style</label><select id="ly-menu"><option value="win11">Windows 11</option><option value="win10">Windows 10 tiles</option><option value="win7">Windows 7</option><option value="classic">Classic</option></select></div>
     <div class="row"><label for="ly-icons">Icon size</label><select id="ly-icons"><option value="small">Small</option><option value="medium">Medium</option><option value="large">Large</option></select></div>
@@ -297,12 +305,12 @@
     <div id="msg" role="status"></div>
   </section>
   <div id="dock" class="center" aria-label="Dock"></div>
-  <div id="tbrow"><div id="taskbar" class="center" aria-label="Open windows"></div><div id="status" aria-label="System status"></div><div id="clock" aria-label="Clock"><span class="t"></span><span class="d"></span></div></div>
+  <div id="tbrow"><button class="aurora-start" id="aurora-start" title="Aurora start menu" aria-label="Aurora start menu"></button><div id="taskbar" class="center" aria-label="Open windows"></div><div id="status" aria-label="System status"></div><div id="clock" aria-label="Clock"><span class="t"></span><span class="d"></span></div></div>
 </div>
 <div id="pinmenu" class="hidden" role="menu"></div>
 <div id="preview" class="hidden"></div>
 <div id="cheat" class="hidden" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts"><div class="box"><div class="row"><strong>Keyboard shortcuts</strong><button class="btn" id="cheat-close">Close</button></div><table id="cheat-table"></table></div></div>
-<div id="tour" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title"><div class="box"><span class="dots" id="tour-dots"></span><h2 id="tour-title"></h2><div id="tour-body"></div>
+<div id="tour" class="hidden" role="dialog" aria-modal="true" aria-labelledby="tour-title"><div class="box"><div class="hero"><span id="tour-logo"></span><span class="dots" id="tour-dots"></span></div><div class="steps" id="tour-steps"></div><h2 id="tour-title"></h2><div id="tour-body"></div>
   <div class="row"><button class="btn" id="tour-skip">Skip</button><span><button class="btn" id="tour-back">Back</button> <button class="btn" id="tour-next">Next</button></span></div></div></div>
 <script src="launcher.js"></script>
 <script src="recent.js"></script>
@@ -325,5 +333,7 @@
 <script src="menu-extra5.js"></script>
 <script src="batch9.js"></script>
 <script src="menu-extra6.js"></script>
+<script src="icons.js"></script>
+<script src="menu-extra7.js"></script>
 </body>
 </html>

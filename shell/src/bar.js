@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 let state = null;
 const applyTheme = (t) => { if (t) for (const [k, v] of Object.entries(t)) document.documentElement.style.setProperty('--' + k, v); };
 $('start').onclick = () => window.shell.menuCommand('tab:apps');
+$('start').innerHTML = window.AuroraIcons.logo(22);
 function draw(wins) {
   const groups = new Map();
   for (const w of wins) { if (!groups.has(w.app)) groups.set(w.app, []); groups.get(w.app).push(w); }

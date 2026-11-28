@@ -1,0 +1,40 @@
+/* Aurora premium polish: type, depth, motion, controls. Loaded after each page's own styles and glass.css. */
+:root { --ease: cubic-bezier(.2, .9, .25, 1.05); --radius: 14px; --shadow-1: 0 1px 2px rgba(0,0,0,.18), 0 4px 14px rgba(0,0,0,.18); --shadow-2: 0 10px 40px rgba(0,0,0,.35), 0 2px 8px rgba(0,0,0,.25); }
+body { font-family: 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; letter-spacing: .005em; -webkit-font-smoothing: antialiased; }
+h2, h3, strong, .big, #w-time { font-family: 'Segoe UI Variable Display', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; }
+h3 { font-weight: 600; letter-spacing: .08em; }
+#panel, #box, #bar { box-shadow: var(--shadow-2), inset 0 1px 0 var(--glass-highlight, rgba(255,255,255,.06)) !important; }
+.card, .tile, #dock, #taskbar, #clock, #status { box-shadow: var(--shadow-1), inset 0 1px 0 var(--glass-highlight, rgba(255,255,255,.04)); }
+/* Buttons: soft lift on hover, press-in on click, visible keyboard focus. */
+button, .btn, .chip, .tile, .tbitem, .dockitem, li { transition: transform .16s var(--ease), background-color .16s ease, box-shadow .16s ease, color .16s ease; }
+.btn:hover, .chip:hover, .tile:hover, .tbitem:hover { transform: translateY(-1px); box-shadow: var(--shadow-1); }
+.btn:active, .chip:active, .tile:active, .tbitem:active, nav button:active { transform: translateY(0) scale(.97); }
+:focus-visible { outline: 2px solid var(--accent, #38e1d6); outline-offset: 2px; border-radius: 8px; }
+nav button { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+nav button.on { box-shadow: 0 4px 16px color-mix(in srgb, var(--accent, #38e1d6) 45%, transparent); }
+.ico { display: inline-flex; line-height: 0; opacity: .9; }
+#power button { display: inline-flex; align-items: center; gap: 5px; }
+li.sel { box-shadow: 0 6px 20px color-mix(in srgb, var(--accent, #38e1d6) 35%, transparent); }
+input[type=text], input[type=password], textarea, select { transition: box-shadow .16s ease; }
+input[type=text]:focus, input[type=password]:focus, textarea:focus, select:focus { outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent, #38e1d6) 70%, transparent); }
+/* Scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; } ::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--text, #fff) 25%, transparent); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background-color: var(--accent, #38e1d6); }
+/* Aurora start button with the logo */
+.aurora-start { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; cursor: pointer; border-radius: 12px; padding: 4px 10px; color: inherit; background: var(--glass-surface-2, var(--bg, #0b1020)); box-shadow: var(--shadow-1); font-weight: 600; }
+.aurora-start:hover { transform: translateY(-1px) scale(1.03); }
+.aurora-start svg { filter: drop-shadow(0 2px 6px rgba(56, 225, 214, .45)); }
+/* Spring-in for sections and lists */
+body.anim section:not(.hidden) { animation: aurora-rise .32s var(--ease) both; }
+@keyframes aurora-rise { from { opacity: 0; transform: translateY(10px) scale(.985); } to { opacity: 1; transform: none; } }
+body.anim #list li { animation: aurora-fade .24s ease both; }
+body.anim #list li:nth-child(2) { animation-delay: .02s; } body.anim #list li:nth-child(3) { animation-delay: .04s; } body.anim #list li:nth-child(4) { animation-delay: .06s; } body.anim #list li:nth-child(5) { animation-delay: .08s; }
+@keyframes aurora-fade { from { opacity: 0; transform: translateX(-4px); } to { opacity: 1; transform: none; } }
+/* Welcome tour */
+#tour .box { position: relative; overflow: hidden; box-shadow: var(--shadow-2); }
+#tour .box::before { content: ''; position: absolute; inset: -40% -10% auto; height: 70%; background: radial-gradient(50% 60% at 30% 40%, rgba(56,225,214,.35), transparent 70%), radial-gradient(40% 50% at 70% 30%, rgba(124,140,255,.35), transparent 70%); pointer-events: none; animation: aurora-sheen 10s ease-in-out infinite alternate; }
+#tour .hero { display: flex; align-items: center; gap: 12px; position: relative; }
+#tour .steps { display: flex; gap: 6px; } #tour .steps i { width: 22px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text, #fff) 20%, transparent); transition: background .3s ease, width .3s var(--ease); }
+#tour .steps i.on { background: var(--accent, #38e1d6); width: 34px; }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

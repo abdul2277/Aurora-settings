@@ -150,3 +150,4 @@ S.getSettings().then((s) => { settings = s; }).catch(() => {});
 S.getPresets().then((p) => settings && applyTheme({ ...p[settings.theme], ...settings.custom })).catch(() => {});
 S.launcherInfo().then((i) => { if (i && i.hotkey) $('hint').textContent = `${i.hotkey.replace('Control', 'Ctrl')} to open · Enter to run · Esc to close`; }).catch(() => {});
 refreshSources();
+$('llogo').innerHTML = window.AuroraIcons.logo(26);

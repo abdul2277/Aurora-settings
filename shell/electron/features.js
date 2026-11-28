@@ -923,7 +923,96 @@ function setup(ctx) {
     return true;
   });
 
-  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); syncDocks(); syncLoginItem(); schedulePush(); }
+  // ---------- Batch 10: Windows taskbar looks, Win key, sticky notes, colour picker ----------
+  const TN = require('../src/taskbar-native');
+  const { spawn } = require('child_process');
+  function helper(name, script, onLine) {
+    // A long-running PowerShell helper. Restarted at most 3 times if it dies; stopped with "quit" on stdin.
+    const h = { proc: null, restarts: 0, status: 'off', want: false };
+    const startProc = () => {
+      const p = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script()], { windowsHide: true });
+      h.proc = p; h.status = 'starting';
+      let buf = '';
+      p.stdout.on('data', (d) => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i); buf = buf.slice(i + 1); onLine(TN.parseHelperLine(line), h); } });
+      p.stderr.on('data', () => {});
+      p.on('exit', () => {
+        if (h.proc !== p) return;
+        h.proc = null;
+        if (h.want && h.restarts < 3) { h.restarts++; setTimeout(() => { if (h.want && !h.proc) startProc(); }, 1500); } else h.status = h.want ? 'failed' : 'off';
+      });
+      return p;
+    };
+    h.start = () => { h.want = true; if (!h.proc) startProc(); };
+    h.stop = () => { h.want = false; if (h.proc) { try { h.proc.stdin.write('quit\n'); } catch (_) { /* gone */ } const p = h.proc; setTimeout(() => { try { p.kill(); } catch (_) { /* gone */ } }, 3000); h.proc = null; } h.status = 'off'; };
+    h.send = (line) => { if (h.proc) { try { h.proc.stdin.write(line + '\n'); } catch (_) { /* restarting */ } } };
+    return h;
+  }
+  // Taskbar looks: the helper re-applies the chosen style a few times a second, because Windows resets it.
+  const tbHelper = helper('taskbar', TN.taskbarScript, (line, h) => { if (line === 'READY') h.status = 'on'; });
+  function syncTaskbarStyle() {
+    const t = ctx.getSettings().taskbarStyle;
+    if (!isWin || SMOKE || !t.enabled || !palette) { if (tbHelper.want) tbHelper.stop(); return; }
+    const first = !tbHelper.proc; tbHelper.start(); tbHelper.status = 'on';
+    const line = TN.taskbarLine(t);
+    if (first) setTimeout(() => tbHelper.send(line), 2500); else tbHelper.send(line);
+  }
+  // Win key: a lone Win press opens Aurora's start menu. Opt-in; Win+X, Win+E and so on keep working.
+  const winHelper = helper('winkey', TN.winKeyScript, (line, h) => {
+    if (line === 'READY') h.status = 'on';
+    else if (line === 'FAIL') { h.status = 'failed'; h.want = false; }
+    else if (line === 'OPEN') ctx.toggleMenu();
+  });
+  function syncWinKey() {
+    const on = ctx.getSettings().winKey.replaceStart && !!palette && isWin && !SMOKE;
+    if (on && !winHelper.want) winHelper.start();
+    if (!on && winHelper.want) winHelper.stop();
+  }
+  ipc.handle('native:status', () => ({ taskbar: tbHelper.status, winKey: winHelper.status }));
+  app.on('will-quit', () => { tbHelper.stop(); winHelper.stop(); });
+
+  // Sticky notes: small always-on-top note windows that keep their text, colour and place.
+  const stickyWins = new Map();
+  function syncStickies() {
+    const list = palette ? ctx.getSettings().stickies : []; const ids = new Set(list.map((n) => n.id));
+    for (const [id, w] of stickyWins) if (!ids.has(id) || w.isDestroyed()) { if (!w.isDestroyed()) w.destroy(); stickyWins.delete(id); }
+    for (const n of list) {
+      if (stickyWins.has(n.id)) continue;
+      const w = ipc.own(new BrowserWindow({ x: n.x, y: n.y, width: n.width, height: n.height, frame: false, transparent: true, skipTaskbar: true, alwaysOnTop: true, resizable: true, show: false, webPreferences: webPrefs }));
+      w.loadFile(path.join(__dirname, '..', 'src', 'sticky.html'), { query: { id: n.id } });
+      w.once('ready-to-show', () => w.showInactive());
+      let t = null; const save = () => { clearTimeout(t); t = setTimeout(() => { if (w.isDestroyed()) return; const b = w.getBounds(); const s = ctx.getSettings(); ctx.applySettings({ ...s, stickies: s.stickies.map((x) => (x.id === n.id ? { ...x, ...b } : x)) }); }, 600); };
+      w.on('moved', save); w.on('resized', save);
+      stickyWins.set(n.id, w);
+    }
+  }
+  async function newSticky() {
+    const s = ctx.getSettings(); if (s.stickies.length >= 10) throw new Error('Up to 10 sticky notes');
+    const d = screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea;
+    const n = { id: 's' + Date.now().toString(36), text: '', color: 'yellow', x: d.x + d.width - 300 - 30 * s.stickies.length, y: d.y + 60 + 30 * s.stickies.length, width: 260, height: 220 };
+    ctx.applySettings({ ...s, stickies: [...s.stickies, n] }); return n.id;
+  }
+  ipc.handle('sticky:new', () => newSticky());
+  ipc.handle('sticky:get', (_e, id) => ctx.getSettings().stickies.find((n) => n.id === id) || null);
+  ipc.handle('sticky:set', (_e, id, patch) => {
+    const s = ctx.getSettings(); const p = patch && typeof patch === 'object' ? patch : {};
+    ctx.applySettings({ ...s, stickies: s.stickies.map((n) => (n.id === id ? { ...n, ...(typeof p.text === 'string' ? { text: p.text } : {}), ...(typeof p.color === 'string' ? { color: p.color } : {}) } : n)) }); return true;
+  });
+  ipc.handle('sticky:delete', (_e, id) => { const s = ctx.getSettings(); ctx.applySettings({ ...s, stickies: s.stickies.filter((n) => n.id !== id) }); return true; });
+
+  // Colour picker: the ruler overlay gets a still image of its display to read pixel colours from.
+  ipc.handle('ruler:screen', async (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender); if (!w) return null;
+    const d = screen.getDisplayNearestPoint({ x: w.getBounds().x + 1, y: w.getBounds().y + 1 });
+    const size = { width: Math.round(d.bounds.width * d.scaleFactor), height: Math.round(d.bounds.height * d.scaleFactor) };
+    w.setOpacity(0); await wait(120);
+    try {
+      const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size });
+      const src = sources.find((x) => String(x.display_id) === String(d.id)) || sources[0];
+      return src ? src.thumbnail.toDataURL() : null;
+    } finally { w.setOpacity(1); }
+  });
+
+  function onSettingsChanged() { syncClipboardWatch(); syncBars(); syncCorners(); syncGlass(); syncRules(); syncGroups(); syncDocks(); syncLoginItem(); schedulePush(); syncTaskbarStyle(); syncWinKey(); syncStickies(); }
   function start() { createPalette(); loadExtensions(); onSettingsChanged(); reminderTimer = setInterval(checkReminders, 30000); }
   // Stop timers and drop windows so the host app keeps running cleanly without the shell.
   function stop() {
@@ -933,6 +1022,9 @@ function setup(ctx) {
     groupWins.clear();
     for (const w of docks.values()) if (!w.isDestroyed()) w.destroy();
     docks.clear();
+    tbHelper.stop(); winHelper.stop();
+    for (const w of stickyWins.values()) if (!w.isDestroyed()) w.destroy();
+    stickyWins.clear();
     clearTimeout(syncTimer);
     if (shelfWin && !shelfWin.isDestroyed()) shelfWin.destroy();
     shelfWin = null;
@@ -947,6 +1039,6 @@ function setup(ctx) {
     if (palette && !palette.isDestroyed()) palette.destroy();
     palette = null;
   }
-  return { start, stop, showShelf, syncGroups, syncDocks, registerCommandHotkeys, runTarget, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
+  return { start, stop, newSticky, showShelf, syncGroups, syncDocks, registerCommandHotkeys, runTarget, registerPaletteHotkey, registerCaptureKey, registerSwitcherKey, showSwitcher, showRuler, onWindowsListed, showCapture, syncGlass, get captureKey() { return captureKey; }, onSettingsChanged, showPalette, togglePalette, get palette() { return palette; }, get barCount() { return bars.size; }, loadExtensions };
 }
 module.exports = { setup };

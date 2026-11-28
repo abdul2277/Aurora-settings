@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<title>Sticky note</title>
+<style>
+  html, body { margin: 0; height: 100%; font: 14px 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif; }
+  #note { height: calc(100% - 2px); box-sizing: border-box; border-radius: 12px; display: flex; flex-direction: column; box-shadow: 0 10px 30px rgba(0,0,0,.35); overflow: hidden; }
+  header { display: flex; align-items: center; gap: 4px; padding: 6px 8px; -webkit-app-region: drag; }
+  header button { -webkit-app-region: no-drag; width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.25); cursor: pointer; padding: 0; }
+  header .grow { flex: 1; } header .x { width: auto; height: auto; border: 0; background: none; font-size: 14px; opacity: .6; border-radius: 4px; padding: 0 4px; }
+  textarea { flex: 1; border: 0; resize: none; background: transparent; color: inherit; font: inherit; padding: 4px 12px 12px; outline: none; line-height: 1.45; }
+  .yellow { background: #fff4b8; color: #3b3000; } .blue { background: #cfe8ff; color: #0b2a4a; } .green { background: #d3f5dc; color: #0d3b1c; }
+  .pink { background: #ffd6e7; color: #4a0d27; } .glass { background: rgba(18, 26, 51, .72); color: #e8f1ff; backdrop-filter: blur(18px) saturate(160%); }
+</style>
+</head>
+<body>
+<div id="note" class="yellow">
+  <header><button data-c="yellow" class="yellow" aria-label="Yellow"></button><button data-c="blue" class="blue" aria-label="Blue"></button><button data-c="green" class="green" aria-label="Green"></button><button data-c="pink" class="pink" aria-label="Pink"></button><button data-c="glass" class="glass" aria-label="Glass"></button><span class="grow"></span><button class="x" id="del" aria-label="Delete note" title="Delete note">✕</button></header>
+  <textarea id="t" placeholder="Write something..." maxlength="5000" aria-label="Sticky note"></textarea>
+</div>
+<script src="sticky.js"></script>
+</body>
+</html>

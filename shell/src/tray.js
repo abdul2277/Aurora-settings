@@ -1,12 +1,15 @@
 'use strict';
 // Tray menu model. Actions are ids; the main process maps them to real behaviour.
-const ACTIONS = ['toggle-start', 'launcher', 'toggle-dock', 'settings', 'import-theme', 'export-theme', 'reload',
+const ACTIONS = ['toggle-start', 'launcher', 'toggle-dock', 'toggle-winkey', 'toggle-taskbar', 'new-sticky', 'settings', 'import-theme', 'export-theme', 'reload',
   'power:lock', 'power:sleep', 'power:signout', 'power:restart', 'power:shutdown', 'quit'];
 function buildMenuModel(state = {}) {
   return [
     { id: 'toggle-start', label: 'Show start menu' },
     { id: 'launcher', label: 'Open launcher' },
     { id: 'toggle-dock', label: state.dockVisible === false ? 'Show dock' : 'Hide dock' },
+    { id: 'toggle-winkey', label: state.winKey ? 'Win key opens Windows Start' : 'Win key opens Aurora' },
+    { id: 'toggle-taskbar', label: state.taskbar ? 'Normal Windows taskbar' : 'Styled Windows taskbar' },
+    { id: 'new-sticky', label: 'New sticky note' },
     { type: 'separator' },
     { id: 'settings', label: 'Settings' },
     { id: 'import-theme', label: 'Import theme...' },

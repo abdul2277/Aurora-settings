@@ -15,6 +15,7 @@ const B8 = require('./batch8');
 const B9 = require('./batch9');
 const { normalizeAccelerator } = require('./snap-native');
 const PRO = require('./pro');
+const TN = require('./taskbar-native');
 
 const ID = /^[a-z0-9_-]{1,40}$/i;
 const DEFAULTS = {
@@ -28,7 +29,8 @@ const DEFAULTS = {
   groups: [], a11y: { ...B8.A11Y_DEFAULT }, organizerLog: [],
   layout: { ...B9.LAYOUT_DEFAULT }, startup: JSON.parse(JSON.stringify(B9.STARTUP_DEFAULT)),
   quickLinks: [], aliases: {}, commandHotkeys: {}, searchHistory: [], trustedScripts: {},
-  ai: { ...PRO.AI_DEFAULT }, sync: { enabled: false, folder: '', lastPush: 0 }
+  ai: { ...PRO.AI_DEFAULT }, sync: { enabled: false, folder: '', lastPush: 0 },
+  taskbarStyle: JSON.parse(JSON.stringify(TN.TB_DEFAULT)), winKey: { replaceStart: false }, stickies: []
 };
 const MAX_NOTES = 100000;
 const ids = (v, max) => Array.isArray(v) ? [...new Set(v.filter((p) => typeof p === 'string' && ID.test(p)))].slice(0, max) : [];
@@ -92,6 +94,9 @@ function sanitize(raw) {
     trustedScripts: B9.sanitizeTrusted(r.trustedScripts),
     ai: PRO.sanitizeAi(r.ai),
     sync: PRO.sanitizeSync(r.sync, checkPath),
+    taskbarStyle: TN.sanitizeTaskbar(r.taskbarStyle),
+    winKey: { replaceStart: !!(r.winKey && r.winKey.replaceStart === true) },
+    stickies: Array.isArray(r.stickies) ? r.stickies.filter((n) => n && typeof n.id === 'string' && /^[a-z0-9]{1,16}$/i.test(n.id) && typeof n.text === 'string').slice(0, 10).map((n) => ({ id: n.id, text: n.text.slice(0, 5000), color: ['yellow', 'blue', 'green', 'pink', 'glass'].includes(n.color) ? n.color : 'yellow', x: Number.isInteger(n.x) ? n.x : 80, y: Number.isInteger(n.y) ? n.y : 80, width: Number.isInteger(n.width) && n.width >= 160 && n.width <= 900 ? n.width : 260, height: Number.isInteger(n.height) && n.height >= 120 && n.height <= 900 ? n.height : 220 })) : [],
     organizerLog: Array.isArray(r.organizerLog) ? r.organizerLog.filter((m) => m && B8.isLocalPath(m.from) && B8.isLocalPath(m.to)).slice(0, 2000).map((m) => ({ from: m.from, to: m.to })) : []
   };
 }

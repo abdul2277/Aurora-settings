@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data:">
 <title>Screen ruler</title>
 <style>
   html, body { margin: 0; height: 100%; cursor: crosshair; background: rgba(0, 0, 0, .01); font: 12px ui-monospace, monospace; color: #fff; user-select: none; overflow: hidden; }
@@ -14,7 +14,7 @@
 </style>
 </head>
 <body>
-<div id="help">Drag to measure. Esc closes.</div>
+<div id="help">Drag to measure. C copies the colour under the pointer. Esc closes.</div>
 <div class="line" id="h"></div><div class="line" id="v"></div><div id="box"></div><div id="tip"></div>
 <script src="ruler.js"></script>
 </body>

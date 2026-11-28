@@ -17,10 +17,11 @@
   footer { display: flex; justify-content: space-between; padding: 8px 14px; font-size: 11px; opacity: .6; border-top: 1px solid color-mix(in srgb, var(--text, #fff) 12%, transparent); }
 </style>
 <link rel="stylesheet" href="glass.css">
+<link rel="stylesheet" href="premium.css">
 </head>
 <body>
 <div id="box">
-  <input id="pq" type="text" placeholder="Search apps, files, commands... ( > commands, find, clip, win, emoji, snip, ai )" autofocus spellcheck="false">
+  <div id="lhead" style="display:flex;align-items:center;gap:10px;padding-left:16px"><span id="llogo"></span><input id="pq" type="text" placeholder="Search apps, files, commands... ( > commands, find, clip, win, emoji, snip, ai )" autofocus spellcheck="false" style="flex:1"></div>
   <ul id="results" role="listbox"></ul>
   <footer><span id="hint">Enter to run · Esc to close</span><span id="msg"></span></footer>
 </div>
@@ -31,6 +32,7 @@
 <script src="extras.js"></script>
 <script src="batch9.js"></script>
 <script src="palette.js"></script>
+<script src="icons.js"></script>
 <script src="launcher-ui.js"></script>
 <script src="glass.js"></script>
 <script src="glass-apply.js"></script>

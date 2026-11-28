@@ -100,6 +100,7 @@ function applySettings(next) {
   if (keysOf(current) !== before) registerHotkeys();
   if (features) features.onSettingsChanged();
   if (hotkeyGame !== current.gameMode) { hotkeyGame = current.gameMode; registerHotkeys(); }
+  rebuildTrayMenu();
   send('settings-changed', current);
   send('theme-changed', theme.resolveTheme(current.theme, current.custom));
   return current;
@@ -118,6 +119,9 @@ function createTray() {
     'import-theme': () => importThemeFile().catch((e) => dialog.showErrorBox('Import theme', e.message)),
     'export-theme': () => exportThemeFile().catch((e) => dialog.showErrorBox('Export theme', e.message)),
     reload: () => win.reload(),
+    'toggle-winkey': () => applySettings({ ...current, winKey: { replaceStart: !current.winKey.replaceStart } }),
+    'toggle-taskbar': () => applySettings({ ...current, taskbarStyle: { ...current.taskbarStyle, enabled: !current.taskbarStyle.enabled } }),
+    'new-sticky': () => features && features.newSticky().catch((e) => dialog.showErrorBox('Sticky note', e.message)),
     quit: () => (opts.embedded ? stop() : app.quit())
   };
   const handle = (id) => {
@@ -128,9 +132,14 @@ function createTray() {
   const toTemplate = (items) => items.map((m) => (m.type ? m
     : m.submenu ? { label: m.label, submenu: toTemplate(m.submenu) }
     : { label: m.label, click: () => handle(m.id) }));
-  appTray.setContextMenu(Menu.buildFromTemplate(toTemplate(tray.buildMenuModel())));
+  rebuildTrayMenu = () => {
+    if (!appTray || appTray.isDestroyed()) return;
+    appTray.setContextMenu(Menu.buildFromTemplate(toTemplate(tray.buildMenuModel({ winKey: current.winKey.replaceStart, taskbar: current.taskbarStyle.enabled }))));
+  };
+  rebuildTrayMenu();
   appTray.on('click', toggleStartMenu);
 }
+let rebuildTrayMenu = () => {};
 
 // ---- IPC ----
 let indexed = new Map();                                    // id -> shortcut entry, built by the main process only
@@ -376,6 +385,24 @@ function runSmoke() {
         applySettings({ ...current, layout: { ...current.layout, menuStyle: 'win11', dockWindow: false, labels: 'always', iconSize: 'medium' } });
         await wait(800);
         dom.dockClosed = !ipc.ownedWindows().some((w) => /dock\.html$/.test(w.webContents.getURL()));
+        // Batch 10: logo start button, icons, taskbar-look settings, Win key option, sticky notes, colour picker.
+        dom.b10 = await win.webContents.executeJavaScript(`({ logo: !!document.querySelector('#aurora-start svg'), tabIcons: document.querySelectorAll('nav .ico svg').length, tbRows: document.querySelectorAll('#tb-states .row').length, wk: document.getElementById('wk-on').checked, tbStatus: document.getElementById('tb-status').textContent })`);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-settings10.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
+        await features.newSticky(); await wait(1500);
+        const st = ipc.ownedWindows().find((w) => /sticky\.html/.test(w.webContents.getURL()));
+        dom.sticky = !!(st && st.isVisible());
+        if (st) { await st.webContents.executeJavaScript(`(() => { const t = document.getElementById('t'); t.value = 'sticky smoke'; t.dispatchEvent(new Event('input')); })()`); await wait(900); }
+        dom.stickySaved = current.stickies.some((n) => n.text === 'sticky smoke');
+        applySettings({ ...current, stickies: [] }); await wait(500);
+        dom.stickyClosed = !ipc.ownedWindows().some((w) => /sticky\.html/.test(w.webContents.getURL()));
+        features.showRuler(); await wait(3000);
+        const rw = ipc.ownedWindows().find((w) => /ruler\.html$/.test(w.webContents.getURL()));
+        dom.colourPicker = rw ? await rw.webContents.executeJavaScript(`!!ctx && /^#[0-9a-f]{6}$/.test(colourAt(10, 10))`) : false;
+        if (!dom.colourPicker && rw) dom.colourDebug = await rw.webContents.executeJavaScript(`window.shell.rulerScreen().then((d) => 'data:' + (d ? d.length : 'null'), (e) => 'error: ' + e.message)`);
+        if (rw) rw.destroy();
+        dom.nativeStatus = await win.webContents.executeJavaScript(`window.shell.nativeStatus()`);
+        showStartMenu(); await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`); await wait(700);
+        try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '-premium.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* optional */ }
         await win.webContents.executeJavaScript(`document.getElementById('tab-apps').click()`);
       } catch (e) { errors.push('executeJavaScript: ' + e.message); }
       try { fs.writeFileSync(SMOKE.replace(/\.json$/, '') + '.png', (await win.webContents.capturePage()).toPNG()); } catch (_) { /* screenshot is optional */ }
@@ -405,7 +432,7 @@ function boot() {
     features = require('./features').setup({ SMOKE, ps, getSettings: () => current, applySettings, extensionsDir: () => path.join(dataDir(), 'extensions'),
     withDialog, showStartMenu, hideMenu: () => win.hide(), paletteKey: () => paletteKey,
     appsList: () => [...indexed.values()].map(({ id, name }) => ({ id, name })),
-    launch: (id) => launchById(id), snapForeground, embedded: () => opts.embedded, dataDir,
+    launch: (id) => launchById(id), snapForeground, embedded: () => opts.embedded, dataDir, toggleMenu: () => toggleStartMenu(),
     menuCommand: (id) => { showStartMenu(); win.webContents.send('menu-command', id); },
     confirm: async ({ title, message, detail, button }) => (await withDialog(() => dialog.showMessageBox({ type: 'question', title, message, detail, buttons: [button, 'Cancel'], defaultId: 1, cancelId: 1, noLink: true }))).response === 0 });
     screen.on('display-removed', () => { if (running && win.isVisible()) showStartMenu(); });

@@ -6,6 +6,7 @@ Added: Start menu styles, Taskbar styles and Dock styles (on the Start & Taskbar
 Added: Auto-start & launcher page (start with Windows in tray or launcher-only mode, set the quick-bar hotkey, list of what the launcher can do).
 Added: Launcher backup and sync (Auto-start & launcher page): save or restore launcher data and Aurora Shell settings as files, or keep them in a folder synced by OneDrive/Dropbox/Syncthing.
 Added: style presets now set Aurora Shell 0.10 layout (menu style, icon size, floating bar, labels, grouping, dock position, dock window, indicators, docks per monitor); Aurora Shell start-up options on the Auto-start page; backups leave out AI, sync and start-up choices.
+Added: real taskbar transparency (clear, tinted, blur, acrylic per state) and Windows-key-opens-Aurora-menu switches for Aurora Shell 0.11, with a warning when TranslucentTB is installed.
 Fixed: changing background settings no longer removes the launcher's and other global hotkeys.
 
 ## 1.39.0

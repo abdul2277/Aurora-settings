@@ -69,6 +69,15 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   await p.click('[data-kind="shell"] button:has-text("Restore from the folder")'); await p.click('.ask-back button.primary'); await p.waitForSelector('#toast:has-text("Restart Aurora Shell")');
   assert.deepEqual(await p.evaluate(() => window.__sync), [['save', 'both', 'folder'], ['restore', 'shell', 'folder']]); await shot(p, 'sync'); await p.close();
 
+  // Real taskbar transparency and Windows key
+  p = await open('startmenu', 'realtaskbar'); await p.waitForSelector('[data-page="realtaskbar"] [data-state="maximized"]'); assert.ok(await p.isVisible('text=Run only one taskbar transparency tool'));
+  assert.equal(await p.getAttribute('[data-state="normal"] [data-look]', 'data-look'), 'acrylic');
+  await p.selectOption('[data-state="normal"] select', 'blur'); await p.waitForFunction(() => document.querySelector('[data-state="normal"] [data-look]').dataset.look === 'blur');
+  await p.click('[data-page="realtaskbar"] [data-preset="clear"]'); await p.waitForFunction(() => [...document.querySelectorAll('[data-state] [data-look]')].every((x) => x.dataset.look === 'clear')); assert.equal(await p.locator('[data-state="start"] input[type=color]').isDisabled(), true, 'clear has no colour');
+  await p.click('[data-page="realtaskbar"] button:has-text("Apply to Aurora Shell")'); await p.waitForFunction(() => (window.__tb || []).length === 1);
+  const sent = await p.evaluate(() => window.__tb[0].taskbarStyle); assert.equal(sent.enabled, true); assert.equal(sent.maximized.look, 'clear');
+  await p.click('#rt-winkey .switch'); await p.waitForFunction(() => (window.__tb || []).some((c) => c.replaceStart === true)); await shot(p, 'realtaskbar'); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

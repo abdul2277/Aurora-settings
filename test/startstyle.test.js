@@ -85,3 +85,20 @@ test('start-up options: only known switches change, and start-with-Windows is ne
   assert.deepEqual(S.mergeStartup({}, { restartOnCrash: false }).startup, { restartOnCrash: false, modules: {} }); assert.ok(!('withWindows' in S.mergeStartup({}, { withWindows: true }).startup));
   assert.deepEqual(S.STARTUP_MODULES, ['launcher', 'bars', 'dock', 'groups', 'corners', 'clipboard', 'shelf']);
 });
+
+test('taskbar transparency: same rules as Aurora Shell 0.11, merges by state, never loses other settings', () => {
+  assert.deepEqual(S.cleanTaskbarStyle(null), S.TB_DEFAULT); assert.equal(S.cleanTaskbarStyle({ enabled: 'yes' }).enabled, false);
+  const c = S.cleanTaskbarStyle({ enabled: true, normal: { look: 'glitter', color: 'red', alpha: 150 }, maximized: { look: 'blur', color: '#ABCDEF', alpha: 55.5 }, start: { look: 'clear', alpha: 0 } });
+  assert.deepEqual(c.normal, S.TB_DEFAULT.normal, 'bad values fall back to the defaults'); assert.deepEqual(c.maximized, { look: 'blur', color: '#abcdef', alpha: 90 }); assert.equal(c.start.look, 'clear'); assert.equal(c.enabled, true);
+  const cur = { theme: 'violet', taskbarStyle: { enabled: false, normal: { look: 'blur', color: '#112233', alpha: 20 } } };
+  const out = S.mergeTaskbarStyle(cur, { enabled: true, maximized: { look: 'clear', alpha: 0, evil: 1 } });
+  assert.equal(out.theme, 'violet'); assert.equal(out.taskbarStyle.enabled, true); assert.deepEqual(out.taskbarStyle.normal, { look: 'blur', color: '#112233', alpha: 20 }); assert.equal(out.taskbarStyle.maximized.look, 'clear'); assert.ok(!('evil' in out.taskbarStyle.maximized));
+  assert.equal(cur.taskbarStyle.enabled, false, 'input untouched'); assert.deepEqual(Object.keys(S.mergeTaskbarStyle({}, {}).taskbarStyle), ['enabled', 'normal', 'maximized', 'start']);
+  for (const [id, p] of Object.entries(S.TB_PRESETS)) { const m = S.mergeTaskbarStyle({}, { ...p.style, enabled: true }).taskbarStyle; for (const k of S.TB_STATES) assert.equal(m[k].look, p.style[k].look, id + ' ' + k); assert.ok(p.name && p.note); }
+});
+
+test('Windows key switch only writes replaceStart', () => {
+  assert.deepEqual(S.mergeWinKey({ theme: 'aurora', winKey: { replaceStart: false, other: 1 } }, true), { theme: 'aurora', winKey: { replaceStart: true, other: 1 } });
+  assert.deepEqual(S.mergeWinKey(null, false), { winKey: { replaceStart: false } });
+  for (const bad of ['true', 1, null, undefined]) assert.throws(() => S.mergeWinKey({}, bad), /on or off/);
+});

@@ -316,4 +316,33 @@
       if (!d.exists) box.append(el('div', 'sub', 'Aurora Shell has not saved settings on this PC yet; changing a switch creates the file.'));
     }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read Aurora Shell start-up options: ' + errText(e))));
   };
+  /* ---------- Real taskbar transparency and Win key ---------- */
+  CUSTOM.realtaskbar = (box) => {
+    box.style.gap = '10px'; box.dataset.page = 'realtaskbar'; box.replaceChildren(el('div', 'muted', 'Reading taskbar settings…'));
+    call('realTaskbarInfo').then((d) => {
+      let st = JSON.parse(JSON.stringify(d.taskbarStyle)); const NAMES = { normal: 'On the desktop', maximized: 'Under a maximized window', start: 'When Start or Search is open' }; const LOOKN = { normal: 'Windows default', clear: 'Clear', tinted: 'Tinted', blur: 'Blur', acrylic: 'Acrylic' };
+      const render = () => {
+        box.replaceChildren(el('div', 'muted', 'Makes the real Windows taskbar clear, tinted, blurred or acrylic, with its own look for the desktop, a maximized window and an open Start menu. Aurora Shell does this while it runs; it needs Aurora Shell 0.11 or newer, and the taskbar goes back to normal when it stops.'));
+        if (d.translucentTbInstalled) box.append(el('div', 'store-err', 'TranslucentTB is installed on this PC. Run only one taskbar transparency tool at a time (Aurora Shell’s or TranslucentTB), or they will fight over the taskbar.')); else box.append(el('div', 'sub', 'Tip: run only one taskbar transparency tool at a time. If you use TranslucentTB, keep this off.'));
+        const on = el('div', 'list-row'); on.dataset.row = 'enabled'; const l = el('div'); l.append(el('div', '', 'Taskbar transparency'), el('div', 'sub', 'Off leaves your taskbar exactly as Windows draws it.')); const w = el('label', 'switch'); const i = el('input'); i.type = 'checkbox'; i.checked = st.enabled; i.onchange = () => { st.enabled = i.checked; render(); }; w.append(i, el('span', 'track'), el('span', 'thumb')); on.append(l, w); box.append(on);
+        const chips = el('div'); chips.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px'; d.presets.forEach((p) => { const b = B(p.name, '', () => { for (const k of ['normal', 'maximized', 'start']) st[k] = { ...st[k], ...p.style[k] }; st.enabled = true; render(); }); b.dataset.preset = p.id; b.title = p.note; chips.append(b); }); box.append(chips);
+        const stage = el('div'); stage.id = 'rt-preview'; stage.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:10px';
+        ['normal', 'maximized', 'start'].forEach((k) => {
+          const s = st[k]; const c = el('div', 'card'); c.dataset.state = k; c.style.cssText = 'padding:10px;display:grid;gap:8px'; c.append(el('b', '', NAMES[k]));
+          const scr = el('div'); scr.style.cssText = 'position:relative;height:70px;border-radius:8px;overflow:hidden;background:linear-gradient(135deg,#2b5876,#4e4376 55%,#c06c84)';
+          const bar = el('div'); bar.dataset.look = s.look; const a = s.look === 'clear' ? 0 : s.look === 'normal' ? 0.85 : s.alpha / 100; const bl = s.look === 'blur' || s.look === 'acrylic' ? 8 : 0; bar.style.cssText = `position:absolute;left:0;right:0;bottom:0;height:16px;background:${s.look === 'normal' ? 'rgba(32,32,36,.85)' : s.color};opacity:${s.look === 'normal' ? 1 : Math.max(a, 0.02)};backdrop-filter:blur(${bl}px)`; scr.append(bar); c.append(scr);
+          const sel = el('select', 'filter'); sel.style.margin = '0'; sel.dataset.field = 'look'; d.looks.forEach((lk) => sel.append(Object.assign(el('option', '', LOOKN[lk]), { value: lk }))); sel.value = s.look; sel.onchange = () => { s.look = sel.value; render(); };
+          const col = el('input'); col.type = 'color'; col.value = s.color; col.dataset.field = 'color'; col.disabled = s.look === 'normal' || s.look === 'clear'; col.onchange = () => { s.color = col.value.toLowerCase(); render(); };
+          const al = el('input'); al.type = 'range'; al.min = 0; al.max = 100; al.value = s.alpha; al.dataset.field = 'alpha'; al.disabled = s.look === 'normal' || s.look === 'clear'; al.oninput = () => { s.alpha = Number(al.value); lab.textContent = 'Strength ' + s.alpha + '%'; }; al.onchange = () => render();
+          const lab = el('div', 'sub', 'Strength ' + s.alpha + '%'); c.append(sel, col, lab, al); stage.append(c);
+        });
+        box.append(stage);
+        const act = el('div', 'savebar'); act.append(B('Apply to Aurora Shell', 'primary', async () => { try { await guard(() => call('realTaskbarSet', { taskbarStyle: st }), 'Saved. Restart Aurora Shell to see it.'); } catch (_) { /* toast */ } }), el('span', 'sub', 'Your previous settings are copied to settings.json.before-style first.')); box.append(act);
+        const wk = el('div', 'card'); wk.id = 'rt-winkey'; wk.style.cssText = 'padding:14px;display:grid;gap:8px'; wk.append(el('b', '', 'Windows key opens Aurora’s menu'));
+        wk.append(el('div', 'sub', 'A lone press of the Windows key opens Aurora Shell’s start menu instead of the Windows one. Shortcuts like Win+E and Win+V keep working. If Aurora Shell is not running, the Windows key works normally. Needs Aurora Shell 0.11 or newer.'));
+        const r = el('div', 'list-row'); const w2 = el('label', 'switch'); const i2 = el('input'); i2.type = 'checkbox'; i2.checked = d.replaceStart; i2.dataset.field = 'winkey'; i2.onchange = async () => { try { await guard(() => call('realTaskbarSet', { replaceStart: i2.checked }), i2.checked ? 'Windows key will open Aurora’s menu. Restart Aurora Shell.' : 'Windows key back to normal. Restart Aurora Shell.'); d.replaceStart = i2.checked; } catch (_) { i2.checked = !i2.checked; } }; w2.append(i2, el('span', 'track'), el('span', 'thumb')); r.append(el('div', '', 'Replace the Start menu'), w2); wk.append(r); box.append(wk);
+      };
+      render();
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read taskbar settings: ' + errText(e))));
+  };
 }

@@ -265,5 +265,9 @@ if (!window.api) {
     handlers.shellStartupInfo = () => ({ exists: true, ...st, shellStartsWithWindows: true, settingsStartMode: 'tray', doubleStart: true });
     handlers.shellStartupSet = (a) => { window.__startup.push(a.patch); if (a.patch.modules) Object.assign(st.modules, a.patch.modules); else Object.assign(st, a.patch); return true; };
   }
+  { let tb = { enabled: false, normal: { look: 'acrylic', color: '#10141f', alpha: 40 }, maximized: { look: 'tinted', color: '#10141f', alpha: 90 }, start: { look: 'normal', color: '#10141f', alpha: 60 } }, rs = false; window.__tb = [];
+    handlers.realTaskbarInfo = () => ({ exists: true, taskbarStyle: tb, replaceStart: rs, looks: ['normal', 'clear', 'tinted', 'blur', 'acrylic'], presets: [{ id: 'clear', name: 'Fully clear', note: 'n', style: { normal: { look: 'clear', alpha: 0 }, maximized: { look: 'clear', alpha: 0 }, start: { look: 'clear', alpha: 0 } } }], translucentTbInstalled: true });
+    handlers.realTaskbarSet = (a) => { window.__tb.push(a); if (a.taskbarStyle) tb = a.taskbarStyle; if (a.replaceStart !== undefined) rs = a.replaceStart; return true; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

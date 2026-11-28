@@ -85,6 +85,19 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   await p.click('[data-preset="calm"] button:has-text("Apply")'); await p.click('.ask-back button.primary'); await p.waitForSelector('#lp-undo'); assert.deepEqual(await p.evaluate(() => window.__look), [['apply', 'calm']]);
   await p.click('#lp-undo button'); await p.click('.ask-back button.primary'); await p.waitForFunction(() => !document.getElementById('lp-undo')); assert.deepEqual(await p.evaluate(() => window.__look), [['apply', 'calm'], ['undo']]); await p.close();
 
+  // Window effects, schedules, volume rules, restore
+  p = await open('windowfx', 'windoweffects'); const FP = '[data-page="windowfx"]'; await p.waitForSelector(`${FP} [data-rule="notepad"]`); assert.ok(await p.isVisible(`${FP} [data-rule="notepad"] >> text=opacity 85%`));
+  await p.fill('#fx-add [data-f="app"]', 'calc'); await p.click('#fx-add button:has-text("Add rule")'); await p.waitForSelector('#fx-add-out.store-err:has-text("at least one effect")');
+  await p.check('#fx-add [data-f="dark"]'); await p.click('#fx-add button:has-text("Add rule")'); await p.waitForSelector(`${FP} [data-rule="calc"]`); assert.ok(await p.isVisible(`${FP} [data-rule="calc"] >> text=dark title bar`));
+  assert.equal((await p.evaluate(() => window.__wfx)).filter((c) => c.fx).length, 1);
+  await p.click(`${FP} [data-row="fx-enabled"] .switch`); await p.waitForFunction(() => window.__wfx.some((c) => c.fx && c.fx.enabled === true));
+  await p.click(`${FP} [data-rule="calc"] button:has-text("Remove")`); await p.waitForFunction(() => !document.querySelector('[data-rule="calc"]'));
+  await p.click(`${FP} [data-row="sch-wall"] .switch`).catch(() => {}); await p.click(`${FP} [data-row="sch-theme"] .switch`); await p.waitForFunction(() => window.__wfx.some((c) => c.schedule && c.schedule.theme.enabled === true));
+  await p.fill('[data-f="vapp"]', 'bad name'); await p.click(`${FP} [data-section="volume"] button:has-text("Add")`); await p.waitForSelector('#vol-out.store-err'); await p.fill('[data-f="vapp"]', 'chrome'); await p.fill('[data-f="vval"]', '25'); await p.click(`${FP} [data-section="volume"] button:has-text("Add")`); await p.waitForSelector(`${FP} [data-vol="chrome"]`); assert.ok(await p.isVisible(`${FP} [data-vol="spotify"] >> text=spotify = 40%`));
+  assert.ok(await p.isVisible('#fx-restore >> text=3 Windows settings, 1 window behaviour'));
+  await p.click('#fx-restore button:has-text("Restore Windows defaults")'); await p.click('.ask-back button:has-text("Cancel")'); assert.ok(!(await p.evaluate(() => window.__wfx)).some((c) => c[0] === 'restore'), 'cancel restores nothing');
+  await p.click('#fx-restore button:has-text("Restore Windows defaults")'); await p.click('.ask-back button.primary'); await p.waitForFunction(() => window.__wfx.some((c) => c[0] === 'restore')); await shot(p, 'windowfx'); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

@@ -274,5 +274,13 @@ if (!window.api) {
     handlers.lookPresetApply = (a) => { window.__look.push(['apply', a.id]); applied = true; return { changed: 2 }; };
     handlers.lookPresetUndo = () => { window.__look.push(['undo']); applied = false; return { restored: 2 }; };
   }
+  { const ST = { fx: { enabled: false, rules: [{ app: 'notepad', opacity: 85, topmost: true, corners: 'round', border: 'default', backdrop: 'mica', dark: false }], accentBorder: false, accentColor: '', focusFollowsMouse: false, animations: 'default', gap: 8 }, schedule: { theme: { enabled: false, darkAt: '19:00', lightAt: '07:00' }, wallpaper: { enabled: false, folder: '', minutes: 60, index: 0 }, accentFromWallpaper: false }, volumeRules: { spotify: 40 }, restoreOnExit: false }; window.__wfx = [];
+    handlers.windowFxInfo = () => ({ exists: true, ...JSON.parse(JSON.stringify(ST)), saved: { registry: 3, spi: 1 }, corners: ['default', 'square', 'round', 'small'], backdrops: ['default', 'none', 'mica', 'acrylic', 'tabbed'], animations: ['default', 'off', 'on'] });
+    handlers.windowFxSet = (a) => { window.__wfx.push(a); if (a.fx) ST.fx = a.fx; if (a.schedule) ST.schedule = a.schedule; if (a.volumeRules) ST.volumeRules = a.volumeRules; if (typeof a.restoreOnExit === 'boolean') ST.restoreOnExit = a.restoreOnExit; return true; };
+    handlers.windowFxRuleCheck = (a) => { const r = a.rule; if (!r.app.trim() || (r.opacity === 100 && !r.topmost && !r.dark && r.corners === 'default' && r.backdrop === 'default' && r.border === 'default')) throw new Error('Pick at least one effect for this rule'); return { ...a.fx, rules: [...a.fx.rules.filter((x) => x.app !== r.app.trim()), { ...r, app: r.app.trim() }] }; };
+    handlers.windowFxVolumeCheck = (a) => { if (!a.app.trim() || a.app.trim().includes(' ')) throw new Error('Type an app name (no spaces, like spotify) and a volume from 0 to 100.'); return { ...a.rules, [a.app.trim()]: a.value }; };
+    handlers.windowFxPickFolder = () => 'C:\\Wallpapers';
+    handlers.restoreWindowsDefaults = () => { window.__wfx.push(['restore']); ST.fx.enabled = false; return { registry: 3, window: 1 }; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

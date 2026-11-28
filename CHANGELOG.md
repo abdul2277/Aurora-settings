@@ -8,6 +8,7 @@ Added: Launcher backup and sync (Auto-start & launcher page): save or restore la
 Added: style presets now set Aurora Shell 0.10 layout (menu style, icon size, floating bar, labels, grouping, dock position, dock window, indicators, docks per monitor); Aurora Shell start-up options on the Auto-start page; backups leave out AI, sync and start-up choices.
 Added: real taskbar transparency (clear, tinted, blur, acrylic per state) and Windows-key-opens-Aurora-menu switches for Aurora Shell 0.11, with a warning when TranslucentTB is installed.
 Added: Windows look and behaviour presets (Clean and calm, Power user, Minimal desktop, Classic feel, Focus mode, Dark and glass) with a preview of every change and Undo.
+Added: Window effects page for Aurora Shell 0.12 (per-app window rules, accent border, focus follows mouse, animations, schedules, volume rules) and Restore Windows defaults; saved originals are never backed up.
 Fixed: changing background settings no longer removes the launcher's and other global hotkeys.
 
 ## 1.39.0

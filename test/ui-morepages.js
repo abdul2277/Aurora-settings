@@ -78,6 +78,13 @@ const URL_ = (q) => require('url').pathToFileURL(path.join(__dirname, '..', 'ren
   const sent = await p.evaluate(() => window.__tb[0].taskbarStyle); assert.equal(sent.enabled, true); assert.equal(sent.maximized.look, 'clear');
   await p.click('#rt-winkey .switch'); await p.waitForFunction(() => (window.__tb || []).some((c) => c.replaceStart === true)); await shot(p, 'realtaskbar'); await p.close();
 
+  // Windows look and behaviour presets
+  p = await open('personalization', 'lookpresets'); await p.waitForSelector('[data-preset="calm"]'); assert.equal(await p.getAttribute('[data-preset="calm"] [data-changes]', 'data-changes'), '2'); assert.ok(await p.isVisible('[data-preset="calm"] >> text=Widgets button → off'));
+  assert.equal(await p.locator('[data-preset="glass"] button').isDisabled(), true, 'nothing to apply when already set');
+  await p.click('[data-preset="calm"] button:has-text("Apply")'); await p.click('.ask-back button:has-text("Cancel")'); assert.equal((await p.evaluate(() => window.__look)).length, 0, 'cancel changes nothing');
+  await p.click('[data-preset="calm"] button:has-text("Apply")'); await p.click('.ask-back button.primary'); await p.waitForSelector('#lp-undo'); assert.deepEqual(await p.evaluate(() => window.__look), [['apply', 'calm']]);
+  await p.click('#lp-undo button'); await p.click('.ask-back button.primary'); await p.waitForFunction(() => !document.getElementById('lp-undo')); assert.deepEqual(await p.evaluate(() => window.__look), [['apply', 'calm'], ['undo']]); await p.close();
+
   // Scheduled tasks on the Apps page
   p = await open('apps', 'schedtasks'); await p.waitForSelector('[data-task="\\\\GoogleSystem\\\\GoogleUpdaterTaskUser"]');
   assert.equal(await p.locator('[data-task]').count(), 2, 'only autostart tasks by default'); assert.ok(await p.isVisible('text=187 Windows tasks are not listed'));

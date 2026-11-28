@@ -269,5 +269,10 @@ if (!window.api) {
     handlers.realTaskbarInfo = () => ({ exists: true, taskbarStyle: tb, replaceStart: rs, looks: ['normal', 'clear', 'tinted', 'blur', 'acrylic'], presets: [{ id: 'clear', name: 'Fully clear', note: 'n', style: { normal: { look: 'clear', alpha: 0 }, maximized: { look: 'clear', alpha: 0 }, start: { look: 'clear', alpha: 0 } } }], translucentTbInstalled: true });
     handlers.realTaskbarSet = (a) => { window.__tb.push(a); if (a.taskbarStyle) tb = a.taskbarStyle; if (a.replaceStart !== undefined) rs = a.replaceStart; return true; };
   }
+  { const LAB = { widgets: 'Widgets', chatButton: 'Chat button' }; let applied = false; window.__look = [];
+    handlers.lookPresetInfo = () => ({ labels: { widgets: 'Widgets button', chatButton: 'Chat button' }, presets: [{ id: 'calm', name: 'Clean and calm', icon: '🌿', note: 'Fewer extras.', changes: applied ? [] : [{ id: 'widgets', from: true, to: false }, { id: 'chatButton', from: true, to: false }] }, { id: 'glass', name: 'Dark and glass', icon: '🌙', note: 'Dark.', changes: [] }], undo: applied ? { preset: 'calm', at: Date.now(), count: 2 } : null });
+    handlers.lookPresetApply = (a) => { window.__look.push(['apply', a.id]); applied = true; return { changed: 2 }; };
+    handlers.lookPresetUndo = () => { window.__look.push(['undo']); applied = false; return { restored: 2 }; };
+  }
   window.api = { platform: new URLSearchParams(location.search).get('platform') || 'preview', call: (n, a) => wait(handlers[n](a || {})) };
 }

@@ -345,4 +345,21 @@
       render();
     }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read taskbar settings: ' + errText(e))));
   };
+  /* ---------- Windows look and behaviour presets ---------- */
+  CUSTOM.lookpresets = (box) => {
+    box.style.gap = '10px'; box.dataset.page = 'lookpresets'; box.replaceChildren(el('div', 'muted', 'Reading your current settings…'));
+    const confirmBox = (msg, yes) => new Promise((res) => { const back = el('div', 'ask-back'); const c = el('div', 'sheet'); const bar = el('div', 'savebar'); bar.append(B(yes, 'primary', () => { back.remove(); res(true); }), B('Cancel', '', () => { back.remove(); res(false); })); c.append(el('div', 'label', msg), bar); back.append(c); document.body.append(back); });
+    let LAB = {}; const label = (id) => LAB[id] || id;
+    call('lookPresetInfo').then((d) => { LAB = d.labels || {};
+      box.replaceChildren(el('div', 'muted', 'Each preset flips a group of Windows settings in one click. You see exactly what changes first, and “Undo last preset” puts every switch back. File Explorer and the taskbar restart for a moment when you apply one.'));
+      if (d.undo) { const u = el('div', 'savebar'); u.id = 'lp-undo'; u.append(B('Undo last preset', '', async () => { if (!(await confirmBox(`Put ${d.undo.count} switches back to how they were before “${(d.presets.find((p) => p.id === d.undo.preset) || {}).name || d.undo.preset}”?`, 'Undo'))) return; try { await guard(() => call('lookPresetUndo'), 'Switches put back'); CUSTOM.lookpresets(box); } catch (_) { /* toast */ } }), el('span', 'sub', 'Last preset applied ' + new Date(d.undo.at).toLocaleString())); box.append(u); }
+      const grid = el('div'); grid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px';
+      d.presets.forEach((p) => {
+        const c = el('div', 'card'); c.dataset.preset = p.id; c.style.cssText = 'padding:14px;display:grid;gap:8px;align-content:start'; c.append(el('b', '', p.icon + ' ' + p.name), el('div', 'sub', p.note));
+        const list = el('div', 'sub'); list.dataset.changes = String(p.changes.length); list.textContent = p.changes.length ? `${p.changes.length} switch${p.changes.length > 1 ? 'es' : ''} would change: ` + p.changes.map((x) => label(x.id) + ' → ' + (x.to ? 'on' : 'off')).join(', ') : 'Already set this way. Nothing to change.'; c.append(list);
+        const b = B(p.changes.length ? 'Apply…' : 'Applied ✓', p.changes.length ? 'primary' : '', async () => { if (!(await confirmBox(`Apply “${p.name}”? ${p.changes.length} switches change and File Explorer restarts for a moment.`, 'Apply'))) return; try { const r = await guard(() => call('lookPresetApply', { id: p.id }), p.name + ' applied'); CUSTOM.lookpresets(box); } catch (_) { CUSTOM.lookpresets(box); } }); b.disabled = !p.changes.length; c.append(b); grid.append(c);
+      });
+      box.append(grid);
+    }).catch((e) => box.replaceChildren(el('div', 'store-err', 'Could not read settings: ' + errText(e))));
+  };
 }
